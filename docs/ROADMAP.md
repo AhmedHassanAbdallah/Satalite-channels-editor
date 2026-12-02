@@ -4,7 +4,7 @@ Each phase ends with a report: done / works / not done / needs testing / files /
 
 | # | Phase | Status |
 |---|---|---|
-| 1 | Foundation:<br>• engine, model, safe import, probe, detection<br>• format registry, projects DB, BlobStore<br>• editor, export pipeline<br>• analysis/samples screens, format-lab<br>• first format (Enigma2) | **Done** (engine tested; Android app written, not yet built here) |
+| 1 | Foundation:<br>• engine, model, safe import, probe, detection<br>• format registry, projects DB, BlobStore<br>• editor, export pipeline<br>• analysis/samples screens, format-lab<br>• first format (Enigma2) | **Done** (engine tested; APK builds in CI; not yet tested on a phone) |
 | 2 | Analyse the reference archive with `format-lab`:<br>• catalogue all 146 entries<br>• cluster by device<br>• choose the next format | **Blocked:** archive not provided yet |
 | 3 | Second format (the most understood family from phase 2), read first | Pending |
 | 4 | Write support for that format + before/after sample pairs + device test | Pending |

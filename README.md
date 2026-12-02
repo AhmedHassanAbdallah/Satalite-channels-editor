@@ -5,7 +5,7 @@ An offline-first Android app for reading, editing and managing channel lists of 
 > **Status (phase 1):**
 > - The format engine is implemented and covered by automated tests.
 > - The first supported format is **Enigma2** (lamedb v4: read/write; lamedb v5: read).
-> - The Android app is written, but **has not been built or run yet** (see below).
+> - The Android app builds in CI (GitHub Actions); it has **not yet been tested on a phone**.
 > - No receiver/TV format from the reference archive is supported yet: the archive has not been analysed.
 
 - Architecture and engineering analysis (Arabic): [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
@@ -40,7 +40,16 @@ The command line also works: `cd android && ./gradlew :app:assembleDebug`.
 
 The engine modules are pulled in through `includeBuild("..")`, so engine changes are picked up directly.
 
-The app was developed in an environment without the Android SDK, so it has **not been compiled yet**. Expect a first-build fix-up pass. Please report any compile error.
+### Without a computer
+
+Every push runs `.github/workflows/build.yml`. That workflow runs the engine tests, builds the debug APK and uploads it as the artifact `universal-channel-editor-debug-apk`.
+
+To install from a phone:
+1. Open the repository's **Actions** tab in a browser while signed in to GitHub.
+2. Open the latest successful **Build** run and download the artifact (a ZIP).
+3. Extract the ZIP and install the APK. Android asks once to allow installing from that app.
+
+Each CI build is signed with a fresh debug key. Installing a newer build over an older one can fail with "app not installed". If it does, uninstall the old build first; this deletes its local projects.
 
 ## Principles
 
