@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -21,6 +22,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,8 +31,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
@@ -213,11 +218,20 @@ private fun AnalysisContent(report: AnalysisReport, modifier: Modifier, onCreate
                 report.probes.forEach { p ->
                     Text(p.path, style = MaterialTheme.typography.titleSmall)
                     KeyValue(stringResource(R.string.label_size), fileSize(p.size.toLong()))
-                    KeyValue("SHA-256", p.sha256.take(16) + "…")
+                    KeyValue("SHA-256", "\u2066" + p.sha256.take(16) + "…\u2069")
                     KeyValue(stringResource(R.string.label_entropy), "%.2f".format(p.entropy))
                     if (p.signatures.isNotEmpty()) KeyValue(stringResource(R.string.label_signature), p.signatures.joinToString { it.label })
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        Text(p.headerHexDump.lines().take(4).joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    // Hex dumps are left-to-right data; without this an Arabic (RTL) layout scrambles the columns.
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            Text(
+                                p.headerHexDump.lines().take(8).joinToString("\n"),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
