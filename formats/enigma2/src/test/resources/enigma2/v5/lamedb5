@@ -1,0 +1,7 @@
+eDVB services /5/
+# Transponders: t:dvb_namespace:transport_stream_id:original_network_id,FEPARMS
+# Services: s:service_id:dvb_namespace:transport_stream_id:original_network_id:service_type:service_number:source_id,"service_name"[,p:provider_name][,c:cached_pid]*[,C:cached_capid]*[,f:flags]
+t:0dca0000:0001:0001,s:11747000:27500000:0:3:-70:2:0
+t:00c00000:0441:0001,s:10744000:22000000:0:4:192:2:0:1:2:0:2
+s:0001:0dca0000:0001:0001:1:0:0,"Test News",p:Test Provider,c:000100,f:01
+s:0005:00c00000:0441:0001:31:0:0,"UHD, with comma",p:Demo,C:1810
