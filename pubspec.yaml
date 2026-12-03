@@ -11,9 +11,9 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  file_picker: ^8.1.2
+  file_picker: ^13.4.1
   path_provider: ^2.1.4
-  share_plus: ^10.0.2
+  share_plus: ^13.3.1
   sqflite: ^2.3.3+1
   http: ^1.2.2
 

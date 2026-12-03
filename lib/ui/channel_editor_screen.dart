@@ -35,15 +35,16 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   String? _statusMessage;
 
   Future<void> _pickAndLoadFile() async {
-    final res = await FilePicker.platform.pickFiles(withData: true);
-    if (res == null || res.files.isEmpty) return;
+    final file = await FilePicker.pickFile();
+    if (file == null) return;
 
-    final file = res.files.first;
-    Uint8List? bytes = file.bytes;
-    if (bytes == null && file.path != null) {
-      bytes = await File(file.path!).readAsBytes();
+    final Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (e) {
+      _showSnack('تعذر قراءة الملف: $e');
+      return;
     }
-    if (bytes == null) return;
 
     for (final plugin in _plugins) {
       if (plugin.canParse(bytes)) {
@@ -74,9 +75,11 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       final outFile = File('${dir.path}/edited_${_db!.sourceFileName}');
       await outFile.writeAsBytes(exportedBytes, flush: true);
 
-      await Share.shareXFiles(
-        [XFile(outFile.path)],
-        text: 'ملف القنوات المعدل جاهز للرفع على الرسيفر (${_db!.formatLabel})',
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(outFile.path)],
+          text: 'ملف القنوات المعدل جاهز للرفع على الرسيفر (${_db!.formatLabel})',
+        ),
       );
     } catch (e) {
       _showSnack('فشل التصدير: $e');
