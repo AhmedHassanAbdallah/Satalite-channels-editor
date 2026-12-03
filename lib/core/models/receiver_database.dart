@@ -18,6 +18,8 @@ class Satellite {
 
 class Transponder {
   final int id;
+
+  /// Satellite id, or -1 when the format does not record it.
   final int satId;
   int frequencyMhz;
   int symbolRate;
@@ -121,6 +123,32 @@ class ReceiverDatabase {
     this.formatMeta = const {},
   });
 
+  List<Channel> get allChannels => [...tvChannels, ...radioChannels];
+
+  Satellite? satelliteById(int id) {
+    if (id < 0) return null;
+    for (final s in satellites) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  /// Satellite of a channel via its transponder, or null when the format
+  /// does not record it (or the reference is out of range).
+  Satellite? satelliteOfChannel(Channel ch) {
+    final tp = findTransponder(ch.tpId);
+    return tp == null ? null : satelliteById(tp.satId);
+  }
+
+  /// Removes channels from the TV and radio lists (records are dropped whole,
+  /// no other bytes are touched).
+  int removeChannels(Set<Channel> channels) {
+    final before = tvChannels.length + radioChannels.length;
+    tvChannels.removeWhere(channels.contains);
+    radioChannels.removeWhere(channels.contains);
+    return before - tvChannels.length - radioChannels.length;
+  }
+
   Transponder? findTransponder(int tpId) {
     for (final tp in transponders) {
       if (tp.id == tpId) return tp;
@@ -135,6 +163,9 @@ class ReceiverDatabase {
 abstract class ReceiverFormatPlugin {
   String get formatId;
   String get displayName;
+
+  /// Longest channel name (in characters) this format can store.
+  int get maxNameChars;
   bool canParse(Uint8List bytes);
   ReceiverDatabase parse(Uint8List bytes, {required String fileName});
   Uint8List export(ReceiverDatabase db);

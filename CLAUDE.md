@@ -42,6 +42,12 @@ All parsers in `lib/plugins/` were reverse-engineered and verified against 95 re
 5. **Twin 4000 `.db`** (`lib/plugins/twin/twin_sqlite_helper.dart`)
    - Standard SQLite 3 database (`satellite_table`, `satellite_transponder_table`, `program_table`, `fav_name_table`, `fav_prog_table`).
 
+## Features Built on Top of the Parsers
+- **Auto-Arabization** (`lib/core/arabize/arabizer.dart`, UI `lib/ui/arabize_screen.dart`): dictionary `assets/data/channel_names_ar.json` (Latin spellings → Arabic names, any order; the longest one that fits the user's max length 8–32 is used, capped by `ReceiverFormatPlugin.maxNameChars`). Handles HD/FHD/4K suffixes and a trailing channel number ("SSC 3"). Arabic names must stay encodable in Windows-1256 and ISO-8859-6 (a test checks this).
+- **Cleaner** (`lib/core/cleaner/channel_cleaner.dart`, UI `lib/ui/cleaner_screen.dart`): test/adult rules in `assets/data/channel_filters.json`. Candidates are always shown for confirmation; deletion drops whole channel records only.
+- **Online data** (`lib/core/data/app_data_service.dart`): the three files in `assets/data/` are shipped in the app and refreshed from `raw.githubusercontent.com/.../HEAD/assets/data/`. `nilesat_latest.json` is regenerated daily by `.github/workflows/sync_nilesat.yml` running `tool/fetch_nilesat_feed.py`.
+- **Satellite per transponder** (display/filtering only, never written): GX `idField & 0x0F`; Sunplus db15S u16 at `freqOff + 4`; SIPDB u16 at `+4`. Out-of-range values become `-1` ("unknown satellite").
+
 ## Golden Safety Rules
 - Never strip unknown trailing bytes (`rawTailSection`) or unknown header/channel bytes (`rawRecord`, `rawTracksPayload`). Always patch in-place so exported files remain 100% safe to flash onto real receivers.
 - Always run `flutter analyze && flutter test` after any code change.

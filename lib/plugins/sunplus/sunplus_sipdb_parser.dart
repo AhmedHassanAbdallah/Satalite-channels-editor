@@ -17,6 +17,10 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
   @override
   String get displayName => 'Sunplus Gold Menu SIPDB (.bin)';
 
+  /// 38-byte name field, minus marker and terminator.
+  @override
+  int get maxNameChars => 36;
+
   @override
   bool canParse(Uint8List bytes) {
     if (bytes.length < 128) return false;
@@ -49,10 +53,13 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
     for (int i = 0; i < tpCount; i++) {
       final raw = Uint8List.fromList(bytes.sublist(offset, offset + _tpSize));
       final tbd = ByteData.sublistView(raw);
+      // Satellite index: u16 at +4, same core layout as the 16-byte db15
+      // transponder. Read only; -1 when out of range.
+      final satIdx = tbd.getUint16(4, Endian.little);
       transponders.add(
         Transponder(
           id: i,
-          satId: 0,
+          satId: satIdx < satCount ? satIdx : -1,
           frequencyMhz: tbd.getUint16(0, Endian.little),
           symbolRate: tbd.getUint16(2, Endian.little),
           polarity: raw[8] == 0 ? Polarity.vertical : Polarity.horizontal,
@@ -141,14 +148,15 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
     hbd.setUint16(26, db.tvChannels.length, Endian.little);
     hbd.setUint16(28, db.radioChannels.length, Endian.little);
 
-    return (BytesBuilder(copy: false)..add(hdr)..add(body)).toBytes();
+    return (BytesBuilder(copy: false)
+          ..add(hdr)
+          ..add(body))
+        .toBytes();
   }
 
   String _decodeText(List<int> slice) {
     if (slice.isEmpty) return '';
-    return slice[0] == 0x02
-        ? Iso88596Codec.decode(slice.sublist(1))
-        : Iso88596Codec.decode(slice);
+    return slice[0] == 0x02 ? Iso88596Codec.decode(slice.sublist(1)) : Iso88596Codec.decode(slice);
   }
 
   Uint8List _encodeText(String text, int fixedLen) {

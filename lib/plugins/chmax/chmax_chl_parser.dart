@@ -11,6 +11,9 @@ class ChmaxChlParser implements ReceiverFormatPlugin {
   String get displayName => 'Chmax (.chl JSON)';
 
   @override
+  int get maxNameChars => 64;
+
+  @override
   bool canParse(Uint8List bytes) {
     if (bytes.length < 20) return false;
     final prefix = utf8.decode(bytes.sublist(0, 20), allowMalformed: true);
@@ -93,8 +96,7 @@ class ChmaxChlParser implements ReceiverFormatPlugin {
   @override
   Uint8List export(ReceiverDatabase db) {
     final buf = StringBuffer();
-    final metaObjects =
-        (db.formatMeta['metaObjects'] as List<Map<String, dynamic>>?) ?? [];
+    final metaObjects = (db.formatMeta['metaObjects'] as List<Map<String, dynamic>>?) ?? [];
 
     for (final obj in metaObjects) {
       if (obj['Type'] == 'index') {
