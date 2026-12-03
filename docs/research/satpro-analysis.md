@@ -30,16 +30,17 @@ Our app reads all 24 known db15 layouts and GX `.chl`, and writes channels for b
 
 | SatPro feature | This app |
 |---|---|
-| Channel list with search / filters (TV, radio, scrambled, locked, skipped, favourites, satellite) | Editor list + search; filters in progress |
+| Channel list with search / filters (TV, radio, scrambled, locked, skipped, favourites, satellite) | **Done** (search, filters incl. locked/hidden, favourite markers, list per favourite group) |
 | Rename (≤ 39 chars, Arabic stored as ISO-8859-6) | **Done** — same encoding and limit, byte-identical output |
 | Lock / skip | **Done** — byte-identical |
 | 8 favourite groups (bit mask) | **Done** — byte-identical |
 | Delete, bulk delete | **Done** — byte-identical |
 | Move / drag and drop, reorder | **Done** — byte-identical |
-| Satellite edit: name, position, East/West, DiSEqC A–D, motor + position, LNB low/high, LNB mode | Field map recorded (`docs/formats/sunplus-db15.md`); writer not yet |
-| Transponder add / edit / delete, remove empty transponders | Not yet |
-| Sort channels by satellite | Engine sort exists (`SortList` by satellite/frequency); UI in progress |
-| Wizard: copy channel names from another file (match frequency ±9 MHz, SR ±4, PIDs) | Not yet |
+| Satellite edit: name, position, East/West, DiSEqC A–D, motor + position, LNB low/high | **Done** — byte-identical to SatPro (4 cases). LNB mode code: not editable yet (kept) |
+| Transponder add / edit / delete, remove empty transponders | **Done** — byte-identical to SatPro (4 cases) |
+| Move a channel to another transponder | **Done** in the engine (byte-identical); no screen yet |
+| Sort channels by satellite | **Done** (sort menu: by satellite and frequency) |
+| Wizard: copy channel names from another file (match frequency ±9 MHz, SR ±4, PIDs) | **Done** — any supported format as the source (db15, GX `.chl`, Enigma2), with a preview |
 | Arabic localisation from a channel catalogue, category ordering, test/adult channel cleanup | Not yet — needs our own, licensed data (SatPro's catalogues are not reused) |
 | Undo / redo | **Done** in the engine (`EditSession`, 200 steps) |
 | Validation before export | **Done** (`ExportPipeline`: validate → write → re-read → compare) |

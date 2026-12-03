@@ -1,8 +1,9 @@
 # Sunplus "db15" channel database (`.bin`)
 
 **Adapter:** `formats/sunplus` → `SunplusDb15Adapter` (id `sunplus.db15`)
-**Level:** 3 · Write for channels (name, order, delete, lock, skip, favourite groups 1–8). Satellites and
-transponders are read only. No file written by the app has been loaded on a receiver yet (level 4 pending).
+**Level:** 3 · Write: channels (name, order, delete, lock, skip, favourite groups 1–8, transponder), satellites
+(name, position, LNB, DiSEqC port, motor) and transponders (edit, add, delete). No file written by the app has
+been loaded on a receiver yet (level 4 pending).
 
 ## Evidence
 
@@ -21,8 +22,10 @@ transponders are read only. No file written by the app has been loaded on a rece
   verified edit cycle (Arabic/Latin rename, lock, skip, favourite group, move, delete) on every file.
 - **Black-box comparison with the SatPro web editor** (a third-party editor for Sunplus/Daki files; see
   `docs/research/satpro-analysis.md`): sample files were uploaded to it with the user's permission, one known edit
-  was made per file, and its export was saved. 21 cases on three Daki layouts (lock, unlock, skip, favourite set and
-  clear, Latin/Arabic rename, delete, move up/down) are **reproduced byte for byte** by our writer (private test).
+  was made per file, and its export was saved. 30 cases are **reproduced byte for byte** by our writer (private
+  test): on three Daki layouts lock, skip, favourite set and clear, Latin/Arabic rename, delete, move up/down; and on
+  a Nilesat list satellite DiSEqC port, LNB, motor, rename + position, transponder edit/add/delete, removal of
+  empty transponders and moving a channel to another transponder.
   The flag and favourite offsets found this way were then checked statistically on all 15 layouts present in the
   archive (Combo included): favourite masks and lock/skip bits occur at the same body offsets in every layout.
 
@@ -129,16 +132,24 @@ long UTF-8 names run into these bytes, so the reader decodes the full 42-byte fi
 - Layouts other than the three confirmed Daki ones (36/36/92, 36/36/104, both variants) are written with the same
   field map, with a warning that no edited file of that build has been tested.
 
-### Satellite record — findings not used by the writer yet
+### Satellite and transponder writing
 
-From SatPro exports (one field changed at a time): byte 0 bit `0x80` motor on, `0x10` West; byte 1 bit `0x04`
-DiSEqC on; byte 2 high nibble DiSEqC port (A = 0 … D = 3); byte 3 motor position − 1; S−4 LNB mode
-(`0x11` universal Ku, `0x21` C band). Real files also contain values SatPro does not offer (e.g. `06 32`).
+From SatPro exports (one field changed at a time), 36-byte satellite record: byte 0 bit `0x80` motor on, `0x10`
+West; byte 1 bit `0x04` DiSEqC on; byte 2 high nibble DiSEqC port (A = 0 … D = 3, low nibble kept; "none" = bit
+cleared and high nibble `F`); byte 3 motor position − 1; 4–19 name (Latin without marker, Arabic `0x02` +
+ISO-8859-6); S−12 position; S−8/S−6 LNB LOF; S−4 LNB mode (`0x11` universal Ku, `0x21` C band — kept, not
+editable). Port D is written as `06 32`, the value found in real Nilesat files (SatPro writes `02 12` for D,
+which looks like a bug in SatPro). DiSEqC/motor are only read and written for 36-byte satellite records.
+
+Transponders: only frequency, symbol rate, polarisation and satellite index are patched. A new transponder is
+appended as an all-zero record with those fields set (as SatPro does), only in the confirmed Daki layouts.
+Deleting transponders shifts the following records and renumbers the transponder index of every channel.
+Satellites cannot be added, deleted or reordered; transponders cannot be reordered.
 
 ## Not understood / not supported
 
 - **Device test** of a file written by the app (level 4).
-- Editing satellites and transponders (field map partly known, see above), adding channels.
+- Adding channels or satellites; editing the LNB mode code.
 - DVB-S vs DVB-S2, FEC and modulation are not decoded (shown as DVB-S / auto).
 - Favourite group names are not stored in the file (groups are shown as "Favourite 1–8").
 - Only two audio tracks are stored per channel.
