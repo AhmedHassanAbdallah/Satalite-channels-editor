@@ -2,10 +2,11 @@
 
 An offline-first Android app for reading, editing and managing channel lists of satellite receivers and smart TVs. It uses a pluggable format engine and never modifies the original file.
 
-> **Status (phase 3):**
+> **Status (phase 4):**
 > - The format engine is implemented and covered by automated tests.
 > - Supported formats: **Enigma2** (lamedb v4: read/write; v5: read), **GX `.chl`** (read/write),
->   **Sunplus db15 `.bin`** (read only). No written file has been tested on a receiver yet.
+>   **Sunplus db15 `.bin`** (read; channel write: rename, order, delete, lock, skip, favourites). No written file
+>   has been tested on a receiver yet.
 > - The Android app builds in CI (GitHub Actions) and installs on a phone.
 > - Still unsupported from the reference archive: GX `.sdx`, SIPDB, flash images (see `docs/COMPATIBILITY.md`).
 
@@ -22,7 +23,7 @@ core/model        Universal channel model (no dependencies)
 core/engine       Safe import, probing, detection, editing, validation, export pipeline, blob storage
 formats/enigma2   Enigma2 adapter + fixtures and tests
 formats/gx        GX "chmax" .chl adapter (read/write) + tests
-formats/sunplus   Sunplus db15 .bin adapter (read) + tests
+formats/sunplus   Sunplus db15 .bin adapter (read/write) + tests
 formats/catalog   Registry of built-in formats + research status of other families
 tools/format-lab  Desktop CLI for cataloguing and diffing sample files
 android/          Android app (separate Gradle build that includes the engine)

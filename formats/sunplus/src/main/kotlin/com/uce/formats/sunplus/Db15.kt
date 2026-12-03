@@ -28,6 +28,11 @@ internal object Db15 {
     val MAGIC = byteArrayOf(0x64, 0x62, 0x31, 0x35) // "db15"
     const val HEADER = 24
     const val NAME_FIELD = 44
+    const val FLAG_SKIP = 0x02
+    const val FLAG_LOCK = 0x08
+    const val FLAG_SCRAMBLED = 0x10
+    const val NAME_FLAG_EDITED = 0x20
+    const val FAVORITE_GROUPS = 8
 
     enum class Family { STANDARD, COMBO }
 
@@ -53,6 +58,17 @@ internal object Db15 {
         val chNameLength = if (family == Family.STANDARD) NAME_FIELD - 2 else chBody - 4
         val chFlagOffset = if (family == Family.STANDARD) 0 else chNameLength
         val chKindOffset = chFlagOffset + 1
+
+        /** Body offsets (same in every layout): favourite mask, flags (lock 0x08, skip 0x02, scrambled 0x10). */
+        val chFavMask = chBody + 8
+        val chFlags = chBody + 9
+        val chNameFlags = chBody + 10
+
+        /**
+         * The "Daki" builds (sat 36 / tp 36 / channel 92 or 104) are the ones the SatPro web editor writes; its exports
+         * were used to confirm the field map. Other layouts use the same body fields but have no external confirmation.
+         */
+        val externallyConfirmed = family == Family.STANDARD && satSize == 36 && tpSize == 36 && (chSize == 92 || chSize == 104)
 
         override fun toString() = "${if (family == Family.COMBO) "combo, " else ""}sat $satSize / tp $tpSize / channel $chSize bytes"
     }

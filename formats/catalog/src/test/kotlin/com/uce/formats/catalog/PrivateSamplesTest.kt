@@ -1,6 +1,8 @@
 package com.uce.formats.catalog
 
 import com.uce.core.engine.detect.ReadOutcome
+import com.uce.core.engine.edit.AddToList
+import com.uce.core.engine.edit.RemoveEntries
 import com.uce.core.engine.edit.DeleteServices
 import com.uce.core.engine.edit.MoveEntries
 import com.uce.core.engine.edit.RenameService
@@ -9,11 +11,16 @@ import com.uce.core.engine.edit.SetLocked
 import com.uce.core.engine.export.ExportOutcome
 import com.uce.core.engine.export.ExportPipeline
 import com.uce.core.engine.io.SourceBundle
+import com.uce.core.model.ChannelDatabase
+import com.uce.core.model.ListEntry
 import com.uce.core.model.ListRole
 import com.uce.formats.gx.GxChlAdapter
 import com.uce.formats.sunplus.SunplusDb15Adapter
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -85,6 +92,18 @@ class PrivateSamplesTest {
                     val tpIds = db.transponders.mapTo(HashSet()) { it.id }
                     assertTrue(db.services.all { it.transponderId in tpIds }, "dangling transponder in ${f.path}")
                     assertTrue(db.services.count { it.name.isNotBlank() } > db.services.size * 0.9, "names missing in ${f.path}")
+                    val adapter = SunplusDb15Adapter()
+                    val original = bundle(f)
+                    assertTrue(adapter.write(db, original).bundle.files.single().bytes().contentEquals(f.readBytes()), "byte-exact rewrite: ${f.path}")
+                    val tv = db.lists.first { it.id == SunplusDb15Adapter.MAIN_TV }.entries.map { (it as ListEntry.ServiceRef).serviceId }
+                    var edited = RenameService(tv[0], "اختبار Test").applyTo(db)
+                    edited = SetLocked(setOf(tv[1]), true).applyTo(edited)
+                    edited = SetHidden(setOf(tv[2]), true).applyTo(edited)
+                    edited = AddToList(SunplusDb15Adapter.favId(7), listOf(tv[3], tv[0])).applyTo(edited)
+                    edited = MoveEntries(SunplusDb15Adapter.MAIN_TV, listOf(5, 6), 0).applyTo(edited)
+                    edited = DeleteServices(setOf(tv.last())).applyTo(edited)
+                    val outcome = ExportPipeline.export(adapter, edited, original)
+                    assertIs<ExportOutcome.Verified>(outcome, "${f.path}: $outcome")
                     read++
                 }
                 else -> unreadable += "${f.path}: $r"
@@ -94,4 +113,61 @@ class PrivateSamplesTest {
         unreadable.forEach { println("  not readable: $it") }
         assertTrue(unreadable.isEmpty(), "unreadable db15 samples: $unreadable")
     }
+
+    /**
+     * Cases recorded from the SatPro web editor (folder satpro/<case>/: original.bin, satpro.bin, ops.json). The same
+     * edits made with our operations must give exactly the file SatPro exported.
+     */
+    @Test
+    fun `db15 writer reproduces SatPro exports byte for byte`() {
+        val cases = files { it.name == "ops.json" && it.parentFile.parentFile.name == "satpro" }.map { it.parentFile }
+        assumeTrue(cases.isNotEmpty(), "no SatPro cases")
+        val adapter = SunplusDb15Adapter()
+        val failures = ArrayList<String>()
+        for (dir in cases) {
+            val original = bundle(File(dir, "original.bin"))
+            var db = adapter.read(original).database
+            val ops = kotlinx.serialization.json.Json.parseToJsonElement(File(dir, "ops.json").readText()).jsonArray
+            for (op in ops) {
+                val a = op.jsonArray
+                val order = order(db)
+                val id = order[a[1].jsonPrimitive.int]
+                db = when (a[0].jsonPrimitive.content) {
+                    "lock" -> SetLocked(setOf(id), true).applyTo(db)
+                    "skip" -> SetHidden(setOf(id), true).applyTo(db)
+                    "rename" -> RenameService(id, a[2].jsonPrimitive.content).applyTo(db)
+                    "delete" -> DeleteServices(setOf(id)).applyTo(db)
+                    "fav" -> (0 until 8).fold(db) { d, g ->
+                        val list = d.lists.first { it.id == SunplusDb15Adapter.favId(g) }
+                        val at = list.entries.indexOfFirst { (it as? ListEntry.ServiceRef)?.serviceId == id }
+                        val want = (a[2].jsonPrimitive.int shr g) and 1 == 1
+                        when {
+                            want && at < 0 -> AddToList(list.id, listOf(id)).applyTo(d)
+                            !want && at >= 0 -> RemoveEntries(list.id, setOf(at)).applyTo(d)
+                            else -> d
+                        }
+                    }
+                    "move" -> {
+                        val listId = if (id.startsWith("radio:")) SunplusDb15Adapter.MAIN_RADIO else SunplusDb15Adapter.MAIN_TV
+                        val list = db.lists.first { it.id == listId }
+                        val from = list.entries.indexOfFirst { (it as ListEntry.ServiceRef).serviceId == id }
+                        MoveEntries(listId, listOf(from), a[2].jsonPrimitive.int).applyTo(db)
+                    }
+                    else -> error("unknown op $a")
+                }
+            }
+            val outcome = ExportPipeline.export(adapter, db, original)
+            val ours = (outcome as? ExportOutcome.Verified)?.write?.bundle?.files?.single()?.bytes()
+            val theirs = File(dir, "satpro.bin").readBytes()
+            when {
+                ours == null -> failures += "${dir.name}: $outcome"
+                !ours.contentEquals(theirs) -> failures += "${dir.name}: differs from SatPro (${ours.size} vs ${theirs.size} bytes, first difference at ${ours.indices.firstOrNull { it >= theirs.size || ours[it] != theirs[it] }})"
+                else -> println("SatPro case ok: ${dir.name}")
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    }
+
+    private fun order(db: ChannelDatabase) = listOf(SunplusDb15Adapter.MAIN_TV, SunplusDb15Adapter.MAIN_RADIO)
+        .flatMap { id -> db.lists.first { it.id == id }.entries.map { (it as ListEntry.ServiceRef).serviceId } }
 }

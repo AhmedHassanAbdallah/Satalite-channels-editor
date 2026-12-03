@@ -7,7 +7,8 @@ Each phase ends with a report: done / works / not done / needs testing / files /
 | 1 | Foundation:<br>• engine, model, safe import, probe, detection<br>• format registry, projects DB, BlobStore<br>• editor, export pipeline<br>• analysis/samples screens, format-lab<br>• first format (Enigma2) | **Done** (engine tested; APK builds in CI; installed on a phone by the user) |
 | 2 | Analyse the reference archive with `format-lab`:<br>• catalogue all files (171 in 2 archives)<br>• cluster by content<br>• choose the next formats | **Done** (see `docs/COMPATIBILITY.md`, archive coverage) |
 | 3 | Next formats from phase 2:<br>• GX `.chl` read + write<br>• Sunplus db15 read (all 124 samples) | **Done** (automated tests + real samples; no device test yet) |
-| 4 | Sunplus db15 write: before/after sample pairs from a receiver, then a device test | Pending (needs sample pairs) |
+| 4 | Sunplus db15 channel write (rename, order, delete, lock, skip, 8 favourite groups), field map confirmed against SatPro exports | **Done** (tests + real samples + 21 SatPro cases; no device test yet) |
+| 4a | SatPro-equivalent editor features: satellite/transponder editing, sort by satellite, name-transfer wizard, bulk tools | In progress (see `docs/research/satpro-analysis.md`) |
 | 4b | Device test of an edited GX `.chl` file | Pending (needs the user's receiver) |
 | 4c | GX `.sdx`, SIPDB | Research (compressed / not analysed) |
 | 5 | Compare & merge two files/versions (semantic diff already exists in the engine) | Pending |

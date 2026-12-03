@@ -30,7 +30,7 @@ object ResearchStatus {
         ResearchItem("SIPDB (Golden Menu receivers)", ResearchItem.Kind.RECEIVER, ResearchState.SAMPLES_AVAILABLE_NOT_ANALYSED,
             "4 samples in the reference archive; not analysed yet."),
         ResearchItem("Full flash images (e.g. H1 MINI PLUS 4 MB dumps)", ResearchItem.Kind.RECEIVER, ResearchState.ANALYSING,
-            "Whole-memory dumps, not channel lists; the channel area has not been located. (Sunplus db15 .bin files are supported read-only.)"),
+            "Whole-memory dumps, not channel lists; the channel area has not been located. (Sunplus db15 .bin files are supported separately: read + channel editing.)"),
         ResearchItem("ALi / MStar / Novatek / Broadcom based receivers", ResearchItem.Kind.RECEIVER, ResearchState.NEEDS_SAMPLES, "Need channel files exported from real devices."),
         ResearchItem("Starsat, Tiger, Geant, MediaStar, Echolink, Samsat, Truman, Vision", ResearchItem.Kind.RECEIVER, ResearchState.NEEDS_SAMPLES, "Brands often reuse chipset-vendor formats; must be verified per model."),
         ResearchItem("Samsung TV", ResearchItem.Kind.SMART_TV, ResearchState.NEEDS_SAMPLES, "Export/import via USB varies by series and year."),

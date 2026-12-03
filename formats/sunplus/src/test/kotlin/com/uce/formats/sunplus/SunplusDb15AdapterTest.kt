@@ -1,9 +1,20 @@
 package com.uce.formats.sunplus
 
+import com.uce.core.engine.edit.AddToList
+import com.uce.core.engine.edit.DeleteServices
+import com.uce.core.engine.edit.EditOperation
+import com.uce.core.engine.edit.MoveEntries
+import com.uce.core.engine.edit.RemoveEntries
+import com.uce.core.engine.edit.RenameService
+import com.uce.core.engine.edit.SetHidden
+import com.uce.core.engine.edit.SetLocked
+import com.uce.core.engine.export.ExportOutcome
+import com.uce.core.engine.export.ExportPipeline
 import com.uce.core.engine.format.FormatException
 import com.uce.core.engine.io.SourceBundle
 import com.uce.core.engine.probe.FileProbe
 import com.uce.core.model.AudioCodec
+import com.uce.core.model.ListEntry
 import com.uce.core.model.OrbitalPosition
 import com.uce.core.model.Polarization
 import com.uce.core.model.SatelliteTuning
@@ -13,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -26,7 +38,7 @@ class SunplusDb15AdapterTest {
 
     private class SatSpec(val name: ByteArray, val tenths: Int, val west: Boolean, val lof: Pair<Int, Int> = 9750 to 10600)
     private class TpSpec(val freq: Int, val sr: Int, val sat: Int, val horizontal: Boolean)
-    private class ChSpec(val name: ByteArray, val tp: Int, val sid: Int, val vpid: Int, val vtype: Int, val audio: List<Pair<Int, Int>>, val flags: Int = 0)
+    private class ChSpec(val name: ByteArray, val tp: Int, val sid: Int, val vpid: Int, val vtype: Int, val audio: List<Pair<Int, Int>>, val flags: Int = 0, val fav: Int = 0)
 
     private val arabic = byteArrayOf(0x02) + byteArrayOf(0xC7.toByte(), 0xE4.toByte(), 0xCC.toByte(), 0xD2.toByte(), 0xEA.toByte(), 0xD1.toByte(), 0xC9.toByte()) // "الجزيرة" in ISO-8859-6
 
@@ -40,11 +52,11 @@ class SunplusDb15AdapterTest {
         TpSpec(11996, 27500, 1, horizontal = true),
     )
     private val channels = listOf(
-        ChSpec(arabic, 0, 101, 0x101, 0x1B, listOf(0x102 to 0x03, 0x103 to 0x81)),
+        ChSpec(arabic, 0, 101, 0x101, 0x1B, listOf(0x102 to 0x03, 0x103 to 0x81), fav = 0x01),
         ChSpec("Sport HD".toByteArray(), 1, 202, 0x201, 0x24, listOf(0x202 to 0x0F), flags = 0x1000),
-        ChSpec("قناة".toByteArray(Charsets.UTF_8), 2, 303, 0x301, 0x02, listOf(0x302 to 0x04)),
+        ChSpec("قناة".toByteArray(Charsets.UTF_8), 2, 303, 0x301, 0x02, listOf(0x302 to 0x04), flags = 0x0800),
         // radio
-        ChSpec("Radio Misr".toByteArray(), 0, 404, 0, 0, listOf(0x402 to 0x03)),
+        ChSpec("Radio Misr".toByteArray(), 0, 404, 0, 0, listOf(0x402 to 0x03), flags = 0x0200, fav = 0x85),
         ChSpec(byteArrayOf(0x11) + "Ünï".toByteArray(Charsets.UTF_16BE), 2, 505, 0, 0, listOf(0x502 to 0x11)),
     )
     private val tvCount = 3
@@ -76,7 +88,7 @@ class SunplusDb15AdapterTest {
             b.put(o + l.chKindOffset, (if (k < tvCount) 1 else 2).toByte())
             b.put(o + l.chNameOffset, ch.name.copyOf(minOf(ch.name.size, l.chNameLength)))
             val body = o + l.chBody
-            b.u16(body, ch.tp); b.u16(body + 2, ch.sid); b.u16(body + 8, ch.flags)
+            b.u16(body, ch.tp); b.u16(body + 2, ch.sid); b.u16(body + 8, ch.flags or ch.fav)
             b.u16(body + 12, ch.vpid); b.putInt(body + 16, ch.vtype)
             ch.audio.forEachIndexed { i, (pid, type) -> b.u16(body + 20 + 8 * i, pid); b.putInt(body + 24 + 8 * i, type) }
             b.u16(body + 36, ch.vpid.takeIf { it != 0 } ?: ch.audio.first().first); b.u16(body + 38, 0x1000 + k)
@@ -120,13 +132,13 @@ class SunplusDb15AdapterTest {
             assertEquals(AudioCodec.AAC, db.services[1].pids.audio.single().codec)
             assertNull(db.services[3].pids.video)
             assertEquals(AudioCodec.HEAAC, db.services[4].pids.audio.single().codec)
-            if (l.family == Db15.Family.STANDARD) {
-                assertEquals(listOf(false, true, false, false, false), db.services.map { it.scrambledFlag }, "$l")
-            } else {
-                assertTrue(db.services.all { it.scrambledFlag == null }, "scrambled flag is unknown for combo files ($l)")
-            }
-            assertEquals(listOf(3, 2), db.lists.map { it.entries.size })
-            assertTrue(r.warnings.any { "Read-only" in it })
+            assertEquals(listOf(false, true, false, false, false), db.services.map { it.scrambledFlag }, "$l")
+            assertEquals(listOf(false, false, true, false, false), db.services.map { it.locked }, "$l")
+            assertEquals(listOf(false, false, false, true, false), db.services.map { it.hidden }, "$l")
+            assertEquals(listOf(SunplusDb15Adapter.MAIN_TV, SunplusDb15Adapter.MAIN_RADIO) + (0 until 8).map { "fav:$it" }, db.lists.map { it.id })
+            assertEquals(listOf(3, 2, 2, 0, 1, 0, 0, 0, 0, 1), db.lists.map { it.entries.size }, "$l")
+            assertEquals(listOf("tv:0", "radio:0"), db.lists[2].entries.map { (it as ListEntry.ServiceRef).serviceId })
+            assertEquals(l.externallyConfirmed, r.warnings.none { "no edited file" in it }, "$l")
         }
     }
 
@@ -162,6 +174,93 @@ class SunplusDb15AdapterTest {
         assertNull(adapter.detect(other, probes(other)))
         val broken = Db15.MAGIC + ByteArray(20) { 0x7F }
         assertFailsWith<FormatException> { adapter.read(bundle(broken)) }
+    }
+
+
+    private fun edit(db: com.uce.core.model.ChannelDatabase, vararg ops: EditOperation) = ops.fold(db) { d, op -> op.applyTo(d) }
+
+    @Test
+    fun `an unchanged database is written back byte for byte in every layout`() {
+        for (l in Db15.KNOWN_LAYOUTS) {
+            val bytes = build(l)
+            val b = bundle(bytes)
+            val w = adapter.write(adapter.read(b).database, b)
+            assertTrue(w.bundle.files.single().bytes().contentEquals(bytes), "$l")
+            assertTrue(w.changedFiles.isEmpty(), "$l")
+        }
+    }
+
+    @Test
+    fun `channel edits are written and verified in every layout`() {
+        for (l in Db15.KNOWN_LAYOUTS) {
+            val bytes = build(l)
+            val b = bundle(bytes)
+            val db = adapter.read(b).database
+            val edited = edit(
+                db,
+                RenameService("tv:2", "بي إن سبورت"),
+                RenameService("radio:1", "Radio Two"),
+                SetLocked(setOf("tv:0"), true),
+                SetHidden(setOf("radio:0"), false),
+                SetHidden(setOf("tv:2"), true),
+                AddToList("fav:3", listOf("tv:2", "tv:0")), // added out of order: normalised to main-list order
+                RemoveEntries("fav:7", setOf(0)),
+                MoveEntries(SunplusDb15Adapter.MAIN_TV, listOf(2), 0),
+                DeleteServices(setOf("tv:1")),
+            )
+            val outcome = ExportPipeline.export(adapter, edited, b)
+            val v = assertIs<ExportOutcome.Verified>(outcome, "$l: $outcome")
+            val out = adapter.read(v.write.bundle).database
+            assertEquals(listOf("بي إن سبورت", "الجزيرة", "Radio Misr", "Radio Two"), out.services.map { it.name }, "$l")
+            assertEquals(listOf(true, true, false, false), out.services.map { it.locked }, "$l") // tv:2 was already locked
+            assertEquals(listOf(true, false, false, false), out.services.map { it.hidden }, "$l")
+            assertEquals(listOf("tv:0", "tv:1"), out.lists.single { it.id == "fav:3" }.entries.map { (it as ListEntry.ServiceRef).serviceId }, "$l")
+            assertTrue(out.lists.single { it.id == "fav:7" }.entries.isEmpty(), "$l")
+            assertEquals(listOf("tv:1", "radio:0"), out.lists.single { it.id == "fav:0" }.entries.map { (it as ListEntry.ServiceRef).serviceId }, "$l")
+            assertEquals(mapOf("tv:2" to "tv:0", "tv:0" to "tv:1"), v.write.idRemap, "$l")
+
+            val written = v.write.bundle.files.single().bytes()
+            val bb = ByteBuffer.wrap(written).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(2, bb.getInt(12)); assertEquals(2, bb.getInt(16))
+            assertEquals(bytes.size - l.chSize, written.size)
+            val tables = Db15.HEADER + l.satSize * sats.size + l.tpSize * tps.size
+            assertTrue(written.copyOfRange(Db15.HEADER, tables).contentEquals(bytes.copyOfRange(Db15.HEADER, tables)), "satellites/transponders untouched ($l)")
+            // Arabic is stored as 0x02 + ISO-8859-6; Latin keeps plain bytes.
+            val radioTwo = tables + 3 * l.chSize + l.chNameOffset
+            assertEquals('R'.code, written[radioTwo].toInt(), "a Latin name does not keep the UCS-2 marker ($l)")
+            assertEquals(0x02, written[tables + l.chNameOffset].toInt(), "Arabic names use the ISO-8859-6 marker ($l)")
+        }
+    }
+
+    @Test
+    fun `a rename keeps the bytes after the name field`() {
+        val l = Db15.KNOWN_LAYOUTS.first { it.family == Db15.Family.STANDARD && it.chSize == 92 }
+        val bytes = build(l)
+        val tables = Db15.HEADER + l.satSize * sats.size + l.tpSize * tps.size
+        bytes[tables + 42] = 0x34; bytes[tables + 43] = 0x12 // channel number stored by some builds after a 40-byte name
+        val b = bundle(bytes)
+        val v = assertIs<ExportOutcome.Verified>(ExportPipeline.export(adapter, edit(adapter.read(b).database, RenameService("tv:0", "Al Jazeera")), b))
+        val out = v.write.bundle.files.single().bytes()
+        assertEquals(0x34, out[tables + 42].toInt()); assertEquals(0x12, out[tables + 43].toInt())
+        assertEquals(0x02, out[tables + 2].toInt(), "an existing single-byte table marker is kept")
+        assertEquals("Al Jazeera", String(out, tables + 3, 10, Charsets.US_ASCII))
+        assertEquals(0, out[tables + 13].toInt())
+        assertEquals(Db15.NAME_FLAG_EDITED, out[tables + l.chNameFlags].toInt() and Db15.NAME_FLAG_EDITED)
+    }
+
+    @Test
+    fun `changes the format cannot store are refused`() {
+        val l = Db15.KNOWN_LAYOUTS.first()
+        val b = bundle(build(l))
+        val db = adapter.read(b).database
+        fun refused(d: com.uce.core.model.ChannelDatabase) = assertIs<ExportOutcome.Refused>(ExportPipeline.export(adapter, d, b)).reason
+        assertContains(refused(db.copy(satellites = db.satellites.map { it.copy(name = "X") })), "satellites")
+        assertContains(refused(edit(db, RenameService("tv:0", "x".repeat(40)))), "too long")
+        assertContains(refused(edit(db, RenameService("tv:0", "Канал"))), "cannot store")
+        assertContains(refused(db.copy(lists = db.lists.filterNot { it.id == "fav:5" })), "removed")
+        assertContains(refused(db.copy(lists = db.lists.map { if (it.id == "fav:0") it.copy(name = "Sport") else it })), "renamed")
+        assertContains(refused(db.copy(services = db.services.map { if (it.id == "tv:0") it.copy(serviceId = 9) else it })), "Only name")
+        assertContains(refused(edit(db, RemoveEntries(SunplusDb15Adapter.MAIN_TV, setOf(0)))), "Delete")
     }
 
     @Test

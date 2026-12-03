@@ -27,10 +27,21 @@ sealed interface ExportOutcome {
  * The original bundle is never modified; the result is a new bundle.
  */
 object ExportPipeline {
-    fun export(adapter: FormatAdapter, database: ChannelDatabase, original: SourceBundle): ExportOutcome {
+    fun export(adapter: FormatAdapter, edited: ChannelDatabase, original: SourceBundle): ExportOutcome {
         val d = adapter.descriptor
         if (!d.level.canWrite) return ExportOutcome.Refused("${d.displayName} is supported at level ${d.level.number} (${d.level}); writing is not available.")
-        val issues = Validator.validate(database, d.capabilities)
+        val database = try {
+            adapter.normalize(edited)
+        } catch (e: Exception) {
+            return ExportOutcome.Refused("Writer failed: ${e.message}")
+        }
+        // Problems the device file already had (e.g. a junk transponder) must not make it impossible to export
+        // the user's own changes: errors also found in the original are reported as warnings.
+        val inOriginal = runCatching { Validator.validate(adapter.read(original).database, d.capabilities) }.getOrDefault(emptyList())
+            .filter { it.severity == Severity.ERROR }.mapTo(HashSet()) { it.code to it.message }
+        val issues = Validator.validate(database, d.capabilities).map {
+            if (it.severity == Severity.ERROR && (it.code to it.message) in inOriginal) it.copy(severity = Severity.WARNING, message = "${it.message} (already in the original file)") else it
+        }
         val errors = issues.filter { it.severity == Severity.ERROR }
         if (errors.isNotEmpty()) return ExportOutcome.Refused("Validation failed (${errors.size} error(s))", issues)
 

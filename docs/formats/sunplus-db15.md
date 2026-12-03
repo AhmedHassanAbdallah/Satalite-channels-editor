@@ -1,7 +1,8 @@
 # Sunplus "db15" channel database (`.bin`)
 
 **Adapter:** `formats/sunplus` → `SunplusDb15Adapter` (id `sunplus.db15`)
-**Level:** 2 · Read. Editing and export are disabled until a modified file has been loaded on a receiver.
+**Level:** 3 · Write for channels (name, order, delete, lock, skip, favourite groups 1–8). Satellites and
+transponders are read only. No file written by the app has been loaded on a receiver yet (level 4 pending).
 
 ## Evidence
 
@@ -13,8 +14,17 @@
   Omega Classic / Power Star (BlueMenu V2), 90 % 702, Combo 4M / 8M / 16M Multistream, Star Net Karaoke (Combo2517).
 - The same channel list exported in a standard build and in a Combo build decodes to identical channels,
   transponders and PIDs, which cross-checks the field map of both families.
-- `SunplusDb15AdapterTest`: synthetic files for each of the 24 accepted layouts, text decoding, rejection of
-  unknown layouts.
+- `SunplusDb15AdapterTest`: synthetic files for each of the 24 accepted layouts: read (flags and favourites
+  included), byte-exact rewrite, a verified edit cycle, preservation of the bytes after the name, refusals, text
+  decoding, rejection of unknown layouts.
+- All 124 real files (plus the db15 files found in nested archives, 166 in total): byte-exact rewrite and a
+  verified edit cycle (Arabic/Latin rename, lock, skip, favourite group, move, delete) on every file.
+- **Black-box comparison with the SatPro web editor** (a third-party editor for Sunplus/Daki files; see
+  `docs/research/satpro-analysis.md`): sample files were uploaded to it with the user's permission, one known edit
+  was made per file, and its export was saved. 21 cases on three Daki layouts (lock, unlock, skip, favourite set and
+  clear, Latin/Arabic rename, delete, move up/down) are **reproduced byte for byte** by our writer (private test).
+  The flag and favourite offsets found this way were then checked statistically on all 15 layouts present in the
+  archive (Combo included): favourite masks and lock/skip bits occur at the same body offsets in every layout.
 
 ## File structure
 
@@ -90,21 +100,45 @@ Body (offsets from the body start):
 |---|---|
 | +0 | transponder index, u16 |
 | +2 | service id (SID), u16 |
-| +8 | flags, u16; bit `0x1000` **probably** scrambled (standard builds only) |
+| +8 | favourite groups, 1 bit per group (bit g = group g+1) — confirmed with SatPro |
+| +9 | flags: `0x08` lock, `0x02` skip, `0x10` scrambled — confirmed with SatPro (scrambled = set on all OSN/ART channels); `0x60` unknown, kept |
+| +10 | bit `0x20`: set by the receiver / SatPro when a name was edited by the user (Daki builds) |
 | +12 / +16 | video PID u16 / video stream type u32 (0x02 MPEG-2, 0x1B H.264, 0x24 HEVC) |
 | +20 / +24 | audio 1 PID / stream type (0x03/0x04 MPEG, 0x81/0x06 AC-3, 0x0F AAC, 0x11 HE-AAC) |
 | +28 / +32 | audio 2 PID / stream type |
 | +36 | PCR PID |
 | +38 | PMT PID |
 
-The rest of the record is not understood yet (it is not needed for reading and is never modified, because the
-adapter does not write).
+The rest of the record is not understood yet; it is copied unchanged.
+
+In the `0x0053` Daki build, bytes 42–43 of the record (right after a 40-byte name) hold a per-channel number
+that SatPro does not renumber on move/delete; the writer keeps them. In the NET-1TN-LED-128 layout (32/20/104)
+long UTF-8 names run into these bytes, so the reader decodes the full 42-byte field.
+
+## How the writer works
+
+- Header: TV and radio counts updated (offsets 12 and 16). Satellite and transponder tables copied byte for byte.
+- Each channel record is copied from the original file and only these fields are patched: favourite mask, lock
+  and skip bits, and — when renamed — the name (old and new name length cleared, the rest of the field untouched)
+  plus the "edited name" bit in the confirmed Daki layouts.
+- Names: Latin text keeps an existing single-byte table marker; Arabic is written as `0x02` + ISO-8859-6 (as the
+  receiver and SatPro do). Maximum 39 characters after the marker; characters outside ISO-8859-6 are refused.
+- Favourite groups are a bit per channel, so a group always follows the main-list order. Before export the app
+  puts favourite entries into that order (`normalize`), and the writer refuses anything it could not store
+  (renamed/removed groups, separators, bouquets, new channels, changed PIDs/SID/transponder).
+- Layouts other than the three confirmed Daki ones (36/36/92, 36/36/104, both variants) are written with the same
+  field map, with a warning that no edited file of that build has been tested.
+
+### Satellite record — findings not used by the writer yet
+
+From SatPro exports (one field changed at a time): byte 0 bit `0x80` motor on, `0x10` West; byte 1 bit `0x04`
+DiSEqC on; byte 2 high nibble DiSEqC port (A = 0 … D = 3); byte 3 motor position − 1; S−4 LNB mode
+(`0x11` universal Ku, `0x21` C band). Real files also contain values SatPro does not offer (e.g. `06 32`).
 
 ## Not understood / not supported
 
-- **Writing.** Needs before/after pairs (the same receiver's file before and after one known change made on the
-  receiver) and a device test of a file written by the app.
+- **Device test** of a file written by the app (level 4).
+- Editing satellites and transponders (field map partly known, see above), adding channels.
 - DVB-S vs DVB-S2, FEC and modulation are not decoded (shown as DVB-S / auto).
-- Scrambled flag: bit `0x1000` is a hypothesis for standard builds; unknown for Combo builds (shown as "—").
-- Favourite lists, hidden/locked flags, parental lock: not located yet.
+- Favourite group names are not stored in the file (groups are shown as "Favourite 1–8").
 - Only two audio tracks are stored per channel.

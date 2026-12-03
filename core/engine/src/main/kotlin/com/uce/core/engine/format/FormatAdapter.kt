@@ -123,4 +123,10 @@ interface FormatAdapter {
      */
     fun write(database: ChannelDatabase, original: SourceBundle): WriteResult =
         throw UnsupportedOperationException("${descriptor.id} does not support writing (level ${descriptor.level})")
+
+    /**
+     * Brings [database] into the form this format stores, without changing its meaning — e.g. favourite groups that
+     * the device keeps in channel order. Export validates, writes and verifies the normalized database.
+     */
+    fun normalize(database: ChannelDatabase): ChannelDatabase = database
 }

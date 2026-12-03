@@ -18,7 +18,7 @@ Support levels used everywhere in the app and the code:
 | Enigma2 lamedb v4 + bouquets | 3 | 15 automated tests (`Enigma2AdapterTest`) | — not yet |
 | Enigma2 lamedb v5 | 2 | v5 read test | — not yet |
 | GX "chmax" `.chl` ([details](formats/gx-chl.md)) | 3 | `GxChlAdapterTest` (9 tests) + 6 real files: byte-exact round trip and verified edit cycle | — not yet |
-| Sunplus `db15` `.bin` ([details](formats/sunplus-db15.md)) | 2 (read only) | `SunplusDb15AdapterTest` (24 layouts) + all 124 real db15 files read | — not yet |
+| Sunplus `db15` `.bin` ([details](formats/sunplus-db15.md)) | 3 for channels (satellites/transponders: 2) | `SunplusDb15AdapterTest` (24 layouts, read + write) + all real db15 files: byte-exact rewrite and verified edit cycle + 21 SatPro exports reproduced byte for byte | — not yet |
 
 Real sample files are tested locally only (`PrivateSamplesTest`, `UCE_PRIVATE_SAMPLES=<folder>`); they are not
 in the repository because their redistribution rights are unknown.
@@ -27,7 +27,7 @@ in the repository because their redistribution rights are unknown.
 
 | Files | Content | Status |
 |---|---|---|
-| 124 `.bin` | Sunplus db15 (Vanilla, Multistream, Combo 4M/8M/16M, Combo2517, Sun Plus Dakki, NET-1TN-LED, Royal/Star Net, BlueMenu, 90 % 702) | Read |
+| 124 `.bin` | Sunplus db15 (Vanilla, Multistream, Combo 4M/8M/16M, Combo2517, Sun Plus Dakki, NET-1TN-LED, Royal/Star Net, BlueMenu, 90 % 702) | Read + channel write |
 | 6 `.chl` (2 inside nested RARs) | GX chmax | Read + write |
 | 25 `.sdx` | GX (Qmax, H-series, Salik …): high-entropy, compressed or encrypted | **Not understood** |
 | 4 `.bin` | "SIPDB" (Golden Menu) | **Not analysed yet** |

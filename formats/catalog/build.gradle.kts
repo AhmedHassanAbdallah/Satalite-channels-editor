@@ -7,6 +7,7 @@ dependencies {
     implementation(project(":formats:gx"))
     implementation(project(":formats:sunplus"))
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
