@@ -84,8 +84,29 @@ data class Satellite(
     val name: String,
     val position: OrbitalPosition,
     val extras: Map<String, String> = emptyMap(),
+    /** Antenna settings stored with the satellite by receivers that keep them in the channel file. */
+    val setup: SatelliteSetup? = null,
 ) {
     val displayName: String get() = if (name.isBlank()) position.label() else name
+}
+
+/**
+ * Receiver-side antenna settings of a satellite.
+ * [diseqcPort]: DiSEqC 1.0 committed port 1–4 (A–D), null = no DiSEqC (or a value the format adapter could not map).
+ * [motorPosition]: stored position of a DiSEqC 1.2 motor (1–255), null = no motor.
+ */
+data class SatelliteSetup(
+    val lnbLowMHz: Int,
+    val lnbHighMHz: Int,
+    val diseqcPort: Int? = null,
+    val motorPosition: Int? = null,
+) {
+    companion object {
+        /** Universal Ku-band LNB. */
+        val KU_UNIVERSAL = SatelliteSetup(9750, 10600)
+        /** C-band single LNB. */
+        val C_BAND = SatelliteSetup(5150, 5150)
+    }
 }
 
 data class Transponder(

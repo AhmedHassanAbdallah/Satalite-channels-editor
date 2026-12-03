@@ -24,6 +24,7 @@ object DatabaseComparator {
             listOfNotNull(
                 if (a.position != b.position) "position ${a.position} → ${b.position}" else null,
                 if (a.name != b.name) "name '${a.name}' → '${b.name}'" else null,
+                if (a.setup != b.setup) "antenna setup ${a.setup} → ${b.setup}" else null,
             )
         }
         diffById("transponder", expected.transponderById, actual.transponderById, ::add) { a, b ->

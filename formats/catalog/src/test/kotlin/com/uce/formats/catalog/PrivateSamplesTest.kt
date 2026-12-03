@@ -2,6 +2,16 @@ package com.uce.formats.catalog
 
 import com.uce.core.engine.detect.ReadOutcome
 import com.uce.core.engine.edit.AddToList
+import com.uce.core.engine.edit.AddTransponder
+import com.uce.core.engine.edit.DeleteTransponders
+import com.uce.core.engine.edit.RemoveEmptyTransponders
+import com.uce.core.engine.edit.SetServiceTransponder
+import com.uce.core.engine.edit.UpdateSatellite
+import com.uce.core.engine.edit.UpdateTransponder
+import com.uce.core.model.OrbitalPosition
+import com.uce.core.model.Polarization
+import com.uce.core.model.SatelliteTuning
+import com.uce.core.model.Transponder
 import com.uce.core.engine.edit.RemoveEntries
 import com.uce.core.engine.edit.DeleteServices
 import com.uce.core.engine.edit.MoveEntries
@@ -130,9 +140,22 @@ class PrivateSamplesTest {
             val ops = kotlinx.serialization.json.Json.parseToJsonElement(File(dir, "ops.json").readText()).jsonArray
             for (op in ops) {
                 val a = op.jsonArray
-                val order = order(db)
-                val id = order[a[1].jsonPrimitive.int]
+                val id by lazy { order(db)[a[1].jsonPrimitive.int] }
+                val sat by lazy { db.satellites[a[1].jsonPrimitive.int] }
+                val tp by lazy { db.transponders[a[1].jsonPrimitive.int] }
+                fun int(i: Int) = a[i].jsonPrimitive.int
+                fun tuning(i: Int) = SatelliteTuning(int(i) * 1000, int(i + 1) * 1000, if (a[i + 2].jsonPrimitive.content == "H") Polarization.HORIZONTAL else Polarization.VERTICAL)
                 db = when (a[0].jsonPrimitive.content) {
+                    "sat_diseqc" -> UpdateSatellite(sat.copy(setup = sat.setup!!.copy(diseqcPort = int(2)))).applyTo(db)
+                    "sat_lnb" -> UpdateSatellite(sat.copy(setup = sat.setup!!.copy(lnbLowMHz = int(2), lnbHighMHz = int(3)))).applyTo(db)
+                    "sat_motor" -> UpdateSatellite(sat.copy(setup = sat.setup!!.copy(motorPosition = int(2)))).applyTo(db)
+                    "sat_name" -> UpdateSatellite(sat.copy(name = a[2].jsonPrimitive.content)).applyTo(db)
+                    "sat_pos" -> UpdateSatellite(sat.copy(position = OrbitalPosition(int(2)))).applyTo(db)
+                    "tp_edit" -> UpdateTransponder(tp.copy(tuning = tuning(2))).applyTo(db)
+                    "tp_add" -> AddTransponder(Transponder(AddTransponder.newId(db), db.satellites[int(1)].id, null, null, tuning(2))).applyTo(db)
+                    "tp_delete" -> DeleteTransponders(setOf(tp.id)).applyTo(db)
+                    "tp_cleanup" -> RemoveEmptyTransponders.applyTo(db)
+                    "ch_tp" -> SetServiceTransponder(setOf(id), db.transponders[int(2)].id).applyTo(db)
                     "lock" -> SetLocked(setOf(id), true).applyTo(db)
                     "skip" -> SetHidden(setOf(id), true).applyTo(db)
                     "rename" -> RenameService(id, a[2].jsonPrimitive.content).applyTo(db)

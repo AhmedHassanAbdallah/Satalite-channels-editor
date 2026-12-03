@@ -11,6 +11,7 @@ import com.uce.core.engine.edit.MoveEntries
 import com.uce.core.engine.edit.RemoveEntries
 import com.uce.core.engine.edit.RenameService
 import com.uce.core.engine.edit.SetHidden
+import com.uce.core.engine.edit.SetLocked
 import com.uce.core.engine.edit.SortKey
 import com.uce.core.engine.edit.SortList
 import com.uce.core.engine.export.ExportOutcome
@@ -34,7 +35,7 @@ import kotlinx.coroutines.withContext
 
 enum class RowType { SERVICE, MARKER, OPAQUE }
 
-enum class Filter { ALL, TV, RADIO, FTA, SCRAMBLED, HD, HIDDEN }
+enum class Filter { ALL, TV, RADIO, FTA, SCRAMBLED, HD, HIDDEN, LOCKED }
 
 data class ChannelRow(
     val key: String,
@@ -50,6 +51,9 @@ data class ChannelRow(
     val scrambled: Boolean,
     val hidden: Boolean,
     val type: RowType,
+    val locked: Boolean = false,
+    /** Favourite lists (1-based position among the favourite lists) that contain this channel. */
+    val favourites: List<Int> = emptyList(),
 )
 
 data class EditorUi(
@@ -67,6 +71,8 @@ data class EditorUi(
     val canRedo: Boolean = false,
     val dirty: Boolean = false,
     val saving: Boolean = false,
+    val supportsLock: Boolean = false,
+    val supportsHidden: Boolean = true,
 ) {
     /** Reordering only makes sense on the unfiltered list. */
     val canReorder: Boolean get() = selectedList != null && filter == Filter.ALL && query.isBlank()
@@ -99,7 +105,10 @@ class EditorViewModel(private val container: AppContainer, private val projectId
                 adapter = a
                 baseBundle = bundle
                 session = EditSession(db)
-                _ui.value = EditorUi(loading = false, formatName = a.descriptor.displayName, canWrite = a.descriptor.level.canWrite)
+                _ui.value = EditorUi(
+                    loading = false, formatName = a.descriptor.displayName, canWrite = a.descriptor.level.canWrite,
+                    supportsLock = a.descriptor.capabilities.parentalLock, supportsHidden = a.descriptor.capabilities.hiddenFlag,
+                )
                 refresh()
             } catch (e: Exception) {
                 _ui.value = EditorUi(loading = false, error = e.message ?: e.toString())
@@ -140,6 +149,7 @@ class EditorViewModel(private val container: AppContainer, private val projectId
     fun rename(serviceId: String, name: String) = apply(RenameService(serviceId, name))
     fun deleteSelected() = apply(DeleteServices(selectedServiceIds()))
     fun setHiddenSelected(hidden: Boolean) = apply(SetHidden(selectedServiceIds(), hidden))
+    fun setLockedSelected(locked: Boolean) = apply(SetLocked(selectedServiceIds(), locked))
     fun addSelectedTo(listId: String) = apply(AddToList(listId, selectedRows().mapNotNull { it.serviceId }))
 
     fun removeSelectedFromList() {
@@ -200,11 +210,16 @@ class EditorViewModel(private val container: AppContainer, private val projectId
         }
     }
 
+    private var favouriteIndex: Map<String, List<Int>> = emptyMap()
+
     private fun refresh() {
         val s = session ?: return
         val db = s.current
         val ui = _ui.value
         val listId = ui.selectedList?.takeIf { id -> db.lists.any { it.id == id } }
+        favouriteIndex = db.lists.filter { it.role == com.uce.core.model.ListRole.FAVORITES }.withIndex().flatMap { (i, l) ->
+            l.entries.mapNotNull { (it as? ListEntry.ServiceRef)?.serviceId?.let { id -> id to i + 1 } }
+        }.groupBy({ it.first }, { it.second })
         val rows = if (listId == null) {
             db.services.mapIndexed { i, svc -> serviceRow(db, svc, "s:${svc.id}", null, i + 1, null) }
         } else {
@@ -246,6 +261,8 @@ class EditorViewModel(private val container: AppContainer, private val projectId
             scrambled = svc.isScrambled,
             hidden = svc.hidden,
             type = RowType.SERVICE,
+            locked = svc.locked,
+            favourites = favouriteIndex[svc.id].orEmpty().distinct(),
         )
     }
 
@@ -257,6 +274,7 @@ class EditorViewModel(private val container: AppContainer, private val projectId
         Filter.SCRAMBLED -> r.scrambled
         Filter.HD -> r.quality == VideoQuality.HD || r.quality == VideoQuality.UHD
         Filter.HIDDEN -> r.hidden
+        Filter.LOCKED -> r.locked
     }
 
     private fun matchesQuery(r: ChannelRow, q: String, db: ChannelDatabase): Boolean {

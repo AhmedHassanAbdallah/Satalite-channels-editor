@@ -1,6 +1,12 @@
 package com.uce.formats.sunplus
 
 import com.uce.core.engine.edit.AddToList
+import com.uce.core.engine.edit.AddTransponder
+import com.uce.core.engine.edit.DeleteTransponders
+import com.uce.core.engine.edit.RemoveEmptyTransponders
+import com.uce.core.engine.edit.SetServiceTransponder
+import com.uce.core.engine.edit.UpdateSatellite
+import com.uce.core.engine.edit.UpdateTransponder
 import com.uce.core.engine.edit.DeleteServices
 import com.uce.core.engine.edit.EditOperation
 import com.uce.core.engine.edit.MoveEntries
@@ -17,7 +23,9 @@ import com.uce.core.model.AudioCodec
 import com.uce.core.model.ListEntry
 import com.uce.core.model.OrbitalPosition
 import com.uce.core.model.Polarization
+import com.uce.core.model.SatelliteSetup
 import com.uce.core.model.SatelliteTuning
+import com.uce.core.model.Transponder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.test.Test
@@ -254,13 +262,93 @@ class SunplusDb15AdapterTest {
         val b = bundle(build(l))
         val db = adapter.read(b).database
         fun refused(d: com.uce.core.model.ChannelDatabase) = assertIs<ExportOutcome.Refused>(ExportPipeline.export(adapter, d, b)).reason
-        assertContains(refused(db.copy(satellites = db.satellites.map { it.copy(name = "X") })), "satellites")
+        assertContains(refused(db.copy(satellites = db.satellites.reversed())), "reordered")
+        assertContains(refused(db.copy(transponders = db.transponders.reversed())), "reordered")
+        assertContains(refused(edit(db, UpdateTransponder(db.transponders[0].copy(tuning = (db.transponders[0].tuning as SatelliteTuning).copy(fec = com.uce.core.model.CodeRate.R3_4))))), "Only frequency")
         assertContains(refused(edit(db, RenameService("tv:0", "x".repeat(40)))), "too long")
         assertContains(refused(edit(db, RenameService("tv:0", "Канал"))), "cannot store")
         assertContains(refused(db.copy(lists = db.lists.filterNot { it.id == "fav:5" })), "removed")
         assertContains(refused(db.copy(lists = db.lists.map { if (it.id == "fav:0") it.copy(name = "Sport") else it })), "renamed")
         assertContains(refused(db.copy(services = db.services.map { if (it.id == "tv:0") it.copy(serviceId = 9) else it })), "Only name")
         assertContains(refused(edit(db, RemoveEntries(SunplusDb15Adapter.MAIN_TV, setOf(0)))), "Delete")
+    }
+
+
+    @Test
+    fun `satellite name, position, LNB, DiSEqC and motor are written`() {
+        val l = Db15.Layout(36, 36, 92)
+        val bytes = build(l)
+        val b = bundle(bytes)
+        val db = adapter.read(b).database
+        val nile = db.satellites[0]
+        assertEquals(SatelliteSetup(9750, 10600, null, null), nile.setup)
+        val edited = edit(
+            db,
+            UpdateSatellite(nile.copy(name = "النايل سات", position = OrbitalPosition(-80), setup = SatelliteSetup(5150, 5750, diseqcPort = 2, motorPosition = 5))),
+            UpdateSatellite(db.satellites[1].copy(name = "Badr", position = OrbitalPosition(-30))),
+        )
+        val v = assertIs<ExportOutcome.Verified>(ExportPipeline.export(adapter, edited, b))
+        val out = adapter.read(v.write.bundle).database
+        assertEquals(edited.satellites, out.satellites)
+        val rec = v.write.bundle.files.single().bytes().copyOfRange(Db15.HEADER, Db15.HEADER + 36)
+        assertEquals(0x80 or 0x10, rec[0].toInt() and 0x90, "motor + west")
+        assertEquals(4, rec[3].toInt(), "motor position is stored minus one")
+        assertEquals(0x04, rec[1].toInt() and 0x04, "DiSEqC on")
+        assertEquals(0x10, rec[2].toInt() and 0xF0, "port B")
+        assertEquals(0x02, rec[4].toInt(), "Arabic satellite name marker")
+        // Turning DiSEqC and the motor off again.
+        val off = edit(out, UpdateSatellite(out.satellites[0].copy(setup = SatelliteSetup(5150, 5750))))
+        val v2 = assertIs<ExportOutcome.Verified>(ExportPipeline.export(adapter, off, v.write.bundle))
+        val rec2 = v2.write.bundle.files.single().bytes().copyOfRange(Db15.HEADER, Db15.HEADER + 36)
+        assertEquals(0, rec2[0].toInt() and 0x80); assertEquals(0, rec2[1].toInt() and 0x04); assertEquals(0xF0, rec2[2].toInt() and 0xF0)
+
+        // Layouts without the confirmed antenna bytes: name/position/LNB only.
+        val l32 = Db15.Layout(32, 36, 92)
+        val b32 = bundle(build(l32))
+        val db32 = adapter.read(b32).database
+        assertNull(db32.satellites[0].setup!!.diseqcPort)
+        assertIs<ExportOutcome.Verified>(ExportPipeline.export(adapter, edit(db32, UpdateSatellite(db32.satellites[0].copy(name = "Nile", setup = SatelliteSetup(9750, 10700)))), b32))
+        val refused = assertIs<ExportOutcome.Refused>(ExportPipeline.export(adapter, edit(db32, UpdateSatellite(db32.satellites[0].copy(setup = SatelliteSetup(9750, 10600, diseqcPort = 1)))), b32))
+        assertContains(refused.reason, "not mapped")
+    }
+
+    @Test
+    fun `transponders are edited, added and deleted with channel references remapped`() {
+        for (l in Db15.KNOWN_LAYOUTS) {
+            val b = bundle(build(l))
+            val db = adapter.read(b).database
+            val tp1 = db.transponders[1]
+            val newTp = Transponder(AddTransponder.newId(db), "sat:1", null, null, SatelliteTuning(11_111_000, 22_000_000, Polarization.HORIZONTAL))
+            val ops = mutableListOf<EditOperation>(
+                UpdateTransponder(tp1.copy(satelliteId = "sat:1", tuning = (tp1.tuning as SatelliteTuning).copy(frequencyKHz = 12_150_000, polarization = Polarization.HORIZONTAL))),
+                DeleteTransponders(setOf("tp:0")), // deletes tv:0 and radio:0 with it
+            )
+            if (l.externallyConfirmed) ops += listOf(AddTransponder(newTp), SetServiceTransponder(setOf("tv:2"), newTp.id))
+            val edited = edit(db, *ops.toTypedArray())
+            assertEquals(3, edited.services.size)
+            val outcome = ExportPipeline.export(adapter, edited, b)
+            val v = assertIs<ExportOutcome.Verified>(outcome, "$l: $outcome")
+            val out = adapter.read(v.write.bundle).database
+            val t = out.transponders.map { it.tuning as SatelliteTuning }
+            if (l.externallyConfirmed) {
+                assertEquals(listOf(12_150_000, 11_996_000, 11_111_000), t.map { it.frequencyKHz }, "$l")
+                assertEquals(listOf("tp:0", "tp:2", "tp:1"), out.services.map { it.transponderId }, "$l")
+                assertEquals(listOf("tp:1" to "tp:0", "tp:2" to "tp:1", newTp.id to "tp:2"), v.write.idRemap.filterKeys { it.startsWith("tp") || it.startsWith("new") }.toList().sortedBy { it.second })
+            } else {
+                assertEquals(listOf(12_150_000, 11_996_000), t.map { it.frequencyKHz }, "$l")
+                assertEquals(listOf("tp:0", "tp:1", "tp:1"), out.services.map { it.transponderId }, "$l")
+                val refused = assertIs<ExportOutcome.Refused>(ExportPipeline.export(adapter, edit(db, AddTransponder(newTp)), b))
+                assertContains(refused.reason, "Adding transponders")
+            }
+            assertEquals(listOf("sat:1", "sat:1"), out.transponders.take(2).map { it.satelliteId }, "$l")
+            assertEquals(Polarization.HORIZONTAL, t[0].polarization)
+            assertEquals(t.size, ByteBuffer.wrap(v.write.bundle.files.single().bytes()).order(ByteOrder.LITTLE_ENDIAN).getInt(8))
+
+            // Removing empty transponders: tp:0 only carries channels that are deleted first.
+            val cleaned = edit(db, DeleteServices(setOf("tv:0", "radio:0")), RemoveEmptyTransponders)
+            assertEquals(listOf("tp:1", "tp:2"), cleaned.transponders.map { it.id })
+            assertIs<ExportOutcome.Verified>(ExportPipeline.export(adapter, cleaned, b), "$l")
+        }
     }
 
     @Test

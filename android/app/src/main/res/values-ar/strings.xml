@@ -165,4 +165,8 @@
     <string name="label_signature">التوقيع</string>
     <string name="common_not_found">غير موجود</string>
     <string name="project_edit_details">تعديل بيانات الجهاز</string>
+    <string name="filter_locked">مقفلة</string>
+    <string name="editor_lock">قفل</string>
+    <string name="editor_unlock">إلغاء القفل</string>
+    <string name="status_locked">مقفلة</string>
 </resources>

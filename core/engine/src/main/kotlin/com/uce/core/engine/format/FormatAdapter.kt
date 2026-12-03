@@ -32,6 +32,10 @@ data class FormatCapabilities(
     val maxNameBytes: Int? = null,
     val maxServices: Int? = null,
     val multiFile: Boolean = false,
+    /** The writer stores changes to satellite name, position and antenna setup. */
+    val satelliteEditing: Boolean = false,
+    /** The writer stores added, edited and deleted transponders. */
+    val transponderEditing: Boolean = false,
 )
 
 data class FormatDescriptor(

@@ -23,6 +23,7 @@ import com.uce.core.model.ListRole
 import com.uce.core.model.OrbitalPosition
 import com.uce.core.model.Polarization
 import com.uce.core.model.Satellite
+import com.uce.core.model.SatelliteSetup
 import com.uce.core.model.SatelliteTuning
 import com.uce.core.model.Service
 import com.uce.core.model.ServicePids
@@ -52,6 +53,7 @@ class SunplusDb15Adapter : FormatAdapter {
 
         /** Same limit as the receiver menu / SatPro: 39 characters after the 1-byte character-table marker. */
         const val MAX_NAME_BYTES = 40
+        private const val SAT_NAME_BYTES = 16
 
         fun favId(group: Int) = "fav:$group"
         fun favName(group: Int) = "Favourite ${group + 1}"
@@ -75,6 +77,8 @@ class SunplusDb15Adapter : FormatAdapter {
             maxFavoriteLists = Db15.FAVORITE_GROUPS,
             radio = true,
             maxNameBytes = MAX_NAME_BYTES,
+            satelliteEditing = true,
+            transponderEditing = true,
         ),
         verification = listOf(
             "formats/sunplus SunplusDb15AdapterTest: synthetic files for every accepted record layout, read, byte-exact rewrite, edits, refusals",
@@ -84,7 +88,8 @@ class SunplusDb15Adapter : FormatAdapter {
         documentation = "docs/formats/sunplus-db15.md",
         notes = listOf(
             "Editable: channel name, order, delete, lock, skip (shown as hidden) and favourite groups 1–8.",
-            "Satellites and transponders are read only for now.",
+            "Satellites: name, position, LNB frequencies, DiSEqC port A–D and motor position can be edited (DiSEqC/motor only in the confirmed 36-byte satellite layout).",
+            "Transponders: frequency, symbol rate, polarisation and satellite can be edited; transponders can be added and deleted (empty ones removed in one step).",
             "Names: Latin letters/digits or Arabic (stored as ISO-8859-6), at most 39 characters.",
             "Favourite groups follow the channel order of the main list; they cannot have their own order.",
             "DVB-S/S2 is not decoded yet (shown as DVB-S). Only the first two audio tracks are stored by the receiver.",
@@ -143,7 +148,7 @@ class SunplusDb15Adapter : FormatAdapter {
         val satIds = realSats.mapTo(HashSet()) { it.index }
         val satellites = realSats.map { s ->
             val tenths = s.tenths.coerceIn(0, 1800)
-            Satellite("sat:${s.index}", s.name.text.trim(), OrbitalPosition(if (s.west) -tenths else tenths))
+            Satellite("sat:${s.index}", s.name.text.trim(), OrbitalPosition(if (s.west) -tenths else tenths), setup = setupOf(s, l))
         }
         val transponders = p.tps.map { t ->
             Transponder(
@@ -200,6 +205,18 @@ class SunplusDb15Adapter : FormatAdapter {
         )
     }
 
+    /** DiSEqC and motor bytes were mapped with SatPro exports of 36-byte satellite records only. */
+    private fun antennaBytesKnown(l: Db15.Layout) = l.family == Db15.Family.STANDARD && l.satSize == 36
+
+    private fun setupOf(s: Db15.Sat, l: Db15.Layout): SatelliteSetup {
+        val r = s.raw
+        fun b(i: Int) = r[i].toInt() and 0xFF
+        val known = antennaBytesKnown(l)
+        val port = if (known && b(1) and 0x04 != 0) (b(2) shr 4).takeIf { it in 0..3 }?.plus(1) else null
+        val motor = if (known && b(0) and 0x80 != 0) b(3) + 1 else null
+        return SatelliteSetup(s.lofLow, s.lofHigh, port, motor)
+    }
+
     private fun serviceId(index: Int, tvCount: Int) = if (index >= tvCount) "radio:${index - tvCount}" else "tv:$index"
 
     private fun audioCodec(streamType: Int) = when (streamType) {
@@ -233,13 +250,15 @@ class SunplusDb15Adapter : FormatAdapter {
         val l = o.layout
         val before = read(original).database
 
-        if (database.satellites != before.satellites || database.transponders != before.transponders) {
-            throw FormatException("Editing satellites or transponders is not supported for this format yet.")
-        }
+        val warnings = ArrayList<String>()
+        val satRecords = writeSatellites(database, before, o, warnings)
+        val tps = writeTransponders(database, before, o)
+
         val beforeById = before.serviceById
         for (s in database.services) {
             val b = beforeById[s.id] ?: throw FormatException("Adding new channels is not supported for this format ('${s.name}').")
-            if (s.serviceId != b.serviceId || s.transponderId != b.transponderId || s.pids != b.pids || s.serviceType != b.serviceType ||
+            if (s.transponderId !in tps.index) throw FormatException("'${s.name}' references a transponder that is not in the file.")
+            if (s.serviceId != b.serviceId || s.pids != b.pids || s.serviceType != b.serviceType ||
                 s.provider != b.provider || s.caSystemIds != b.caSystemIds || s.scrambledFlag != b.scrambledFlag
             ) throw FormatException("Only name, order, lock, skip and favourites can be changed for '${b.name}'.")
         }
@@ -287,15 +306,14 @@ class SunplusDb15Adapter : FormatAdapter {
             throw FormatException("Favourite group ${missing + 1} was removed; this receiver always has ${Db15.FAVORITE_GROUPS} groups. Empty it instead.")
         }
 
-        val tablesEnd = Db15.HEADER + l.satSize * h.satellites + l.tpSize * h.transponders
-        val out = ByteBuffer.allocate(tablesEnd + l.chSize * order.size)
+        val out = ByteBuffer.allocate(Db15.HEADER + l.satSize * h.satellites + l.tpSize * tps.records.size + l.chSize * order.size)
         val head = o.bytes.copyOfRange(0, Db15.HEADER)
-        ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN).putInt(12, tvCount).putInt(16, order.size - tvCount)
+        ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN).putInt(8, tps.records.size).putInt(12, tvCount).putInt(16, order.size - tvCount)
         out.put(head)
-        out.put(o.bytes, Db15.HEADER, tablesEnd - Db15.HEADER)
+        satRecords.forEach { out.put(it) }
+        tps.records.forEach { out.put(it) }
 
-        val remap = LinkedHashMap<String, String>()
-        val warnings = ArrayList<String>()
+        val remap = LinkedHashMap<String, String>(tps.remap)
         order.forEachIndexed { newIndex, s ->
             val b = beforeById.getValue(s.id)
             val oldIndex = s.id.substringAfter(':').toInt() + if (s.id.startsWith("radio:")) h.tv else 0
@@ -305,6 +323,8 @@ class SunplusDb15Adapter : FormatAdapter {
             flags = if (s.locked) flags or Db15.FLAG_LOCK else flags and Db15.FLAG_LOCK.inv()
             flags = if (s.hidden) flags or Db15.FLAG_SKIP else flags and Db15.FLAG_SKIP.inv()
             rec[l.chFlags] = flags.toByte()
+            val tpIndex = tps.index.getValue(s.transponderId)
+            if (u16(rec, l.chBody) != tpIndex) putU16(rec, l.chBody, tpIndex)
             if (s.name != b.name) {
                 val old = o.parsed.channels[oldIndex].nameBytes
                 val nameBytes = encodeName(s.name, old, minOf(MAX_NAME_BYTES, l.chNameLength - 2))
@@ -327,15 +347,127 @@ class SunplusDb15Adapter : FormatAdapter {
         return WriteResult(original.replacing(listOf(SourceFile(o.file.path, bytes))), changed, warnings, remap)
     }
 
+    private fun u16(r: ByteArray, o: Int) = (r[o].toInt() and 0xFF) or ((r[o + 1].toInt() and 0xFF) shl 8)
+    private fun putU16(r: ByteArray, o: Int, v: Int) {
+        r[o] = v.toByte(); r[o + 1] = (v shr 8).toByte()
+    }
+
+    /** Satellite table: every record copied, only the fields the user changed are patched. */
+    private fun writeSatellites(database: ChannelDatabase, before: ChannelDatabase, o: Opened, warnings: MutableList<String>): List<ByteArray> {
+        val l = o.layout
+        if (database.satellites.map { it.id } != before.satellites.map { it.id }) {
+            throw FormatException("Satellites cannot be added, deleted or reordered in this format; edit them instead.")
+        }
+        val records = o.parsed.sats.map { it.raw.copyOf() }
+        for (s in database.satellites) {
+            val b = before.satelliteById.getValue(s.id)
+            if (s == b) continue
+            if (s.extras != b.extras) throw FormatException("Unsupported change to satellite '${b.displayName}'.")
+            val rec = records[s.id.removePrefix("sat:").toInt()]
+            if (s.name != b.name) {
+                val bytes = encodeText(s.name, null, SAT_NAME_BYTES - 1, keepMarker = false)
+                java.util.Arrays.fill(rec, l.satNameOffset, l.satNameOffset + SAT_NAME_BYTES, 0)
+                System.arraycopy(bytes, 0, rec, l.satNameOffset, bytes.size)
+            }
+            if (s.position != b.position) {
+                putU16(rec, l.satPosOffset, kotlin.math.abs(s.position.tenthsEast))
+                rec[0] = (if (s.position.tenthsEast < 0) rec[0].toInt() or 0x10 else rec[0].toInt() and 0x10.inv()).toByte()
+            }
+            val ns = s.setup ?: throw FormatException("The antenna setup of '${b.displayName}' cannot be removed.")
+            val bs = b.setup!!
+            if (ns.lnbLowMHz != bs.lnbLowMHz || ns.lnbHighMHz != bs.lnbHighMHz) {
+                if (ns.lnbLowMHz !in 1..65535 || ns.lnbHighMHz !in 1..65535) throw FormatException("LNB frequencies must be between 1 and 65535 MHz.")
+                putU16(rec, l.satPosOffset + 4, ns.lnbLowMHz)
+                putU16(rec, l.satPosOffset + 6, ns.lnbHighMHz)
+            }
+            if (ns.diseqcPort != bs.diseqcPort || ns.motorPosition != bs.motorPosition) {
+                if (!antennaBytesKnown(l)) throw FormatException("DiSEqC and motor settings are not mapped for this record layout ($l) yet.")
+                if (ns.diseqcPort != bs.diseqcPort) {
+                    val low = rec[2].toInt() and 0x0F
+                    when (val p = ns.diseqcPort) {
+                        null -> { rec[1] = (rec[1].toInt() and 0x04.inv()).toByte(); rec[2] = (0xF0 or low).toByte() }
+                        in 1..4 -> { rec[1] = (rec[1].toInt() or 0x04).toByte(); rec[2] = (((p - 1) shl 4) or low).toByte() }
+                        else -> throw FormatException("DiSEqC port must be A–D.")
+                    }
+                }
+                if (ns.motorPosition != bs.motorPosition) {
+                    when (val m = ns.motorPosition) {
+                        null -> rec[0] = (rec[0].toInt() and 0x80.inv()).toByte()
+                        in 1..255 -> { rec[0] = (rec[0].toInt() or 0x80).toByte(); rec[3] = (m - 1).toByte() }
+                        else -> throw FormatException("Motor position must be between 1 and 255.")
+                    }
+                }
+            }
+        }
+        if (!l.externallyConfirmed && database.satellites != before.satellites) warnings += "Satellite changes in this record layout ($l) have not been tested on a receiver."
+        return records
+    }
+
+    private class TpTable(val records: List<ByteArray>, val index: Map<String, Int>, val remap: Map<String, String>)
+
+    /** Transponder table: kept records in their original order (patched), then new ones; channel references are remapped. */
+    private fun writeTransponders(database: ChannelDatabase, before: ChannelDatabase, o: Opened): TpTable {
+        val l = o.layout
+        val beforeIds = before.transponders.map { it.id }
+        val kept = database.transponders.filter { it.id in before.transponderById }
+        if (kept.map { it.id } != beforeIds.filter { id -> kept.any { it.id == id } }) {
+            throw FormatException("Transponders cannot be reordered in this format.")
+        }
+        val satIndex = database.satellites.associate { it.id to it.id.removePrefix("sat:").toInt() }
+        val records = ArrayList<ByteArray>()
+        val index = HashMap<String, Int>()
+        val remap = LinkedHashMap<String, String>()
+
+        fun patch(rec: ByteArray, t: com.uce.core.model.Transponder, b: com.uce.core.model.Transponder?) {
+            val label = t.tuning.summary()
+            val tuning = t.tuning as? SatelliteTuning ?: throw FormatException("Only satellite transponders can be stored ($label).")
+            val base = (b?.tuning as? SatelliteTuning) ?: SatelliteTuning(0, 0, Polarization.HORIZONTAL)
+            if (tuning != base.copy(frequencyKHz = tuning.frequencyKHz, symbolRate = tuning.symbolRate, polarization = tuning.polarization) ||
+                t.transportStreamId != b?.transportStreamId || t.originalNetworkId != b?.originalNetworkId || t.extras != (b?.extras ?: emptyMap<String, String>())
+            ) throw FormatException("Only frequency, symbol rate, polarisation and satellite of a transponder can be stored in this format ($label).")
+            if (tuning.polarization != Polarization.HORIZONTAL && tuning.polarization != Polarization.VERTICAL) throw FormatException("Polarisation must be H or V ($label).")
+            if (tuning.frequencyKHz % 1000 != 0 || tuning.frequencyKHz / 1000 !in 1..65535) throw FormatException("Frequency must be a whole number of MHz ($label).")
+            if (tuning.symbolRate % 1000 != 0 || tuning.symbolRate / 1000 !in 1..65535) throw FormatException("Symbol rate must be a whole number of kS/s ($label).")
+            val sat = t.satelliteId?.let { satIndex[it] } ?: throw FormatException("Transponder $label needs a satellite.")
+            val c = l.tpCoreOffset
+            putU16(rec, c + l.tpFreq, tuning.frequencyKHz / 1000)
+            putU16(rec, c + l.tpSymbolRate, tuning.symbolRate / 1000)
+            putU16(rec, c + l.tpSat, sat)
+            rec[c + l.tpPol] = (if (tuning.polarization == Polarization.HORIZONTAL) 1 else 0).toByte()
+        }
+
+        for (t in kept) {
+            val old = t.id.removePrefix("tp:").toInt()
+            val b = before.transponderById.getValue(t.id)
+            val rec = o.parsed.tps[old].raw.copyOf()
+            if (t != b) patch(rec, t, b)
+            index[t.id] = records.size
+            if (t.id != "tp:${records.size}") remap[t.id] = "tp:${records.size}"
+            records += rec
+        }
+        for (t in database.transponders.filter { it.id !in before.transponderById }) {
+            if (!l.externallyConfirmed) throw FormatException("Adding transponders is only supported for the confirmed Sunplus/Daki layouts, not for $l.")
+            // A new record is all zeros apart from the tuning fields, as written by the SatPro editor.
+            val rec = ByteArray(l.tpSize)
+            patch(rec, t, null)
+            index[t.id] = records.size
+            remap[t.id] = "tp:${records.size}"
+            records += rec
+        }
+        return TpTable(records, index, remap)
+    }
+
     /**
      * Latin text is stored as plain bytes (keeping an existing single-byte table marker); Arabic text as 0x02 +
      * ISO-8859-6, which is how the receiver and the reference files store it.
      */
-    private fun encodeName(name: String, originalBytes: ByteArray, maxBytes: Int): ByteArray {
-        if (name.isBlank()) throw FormatException("A channel name cannot be empty.")
+    private fun encodeName(name: String, originalBytes: ByteArray, maxBytes: Int) = encodeText(name, originalBytes, maxBytes, keepMarker = true)
+
+    private fun encodeText(name: String, originalBytes: ByteArray?, maxBytes: Int, keepMarker: Boolean): ByteArray {
+        if (name.isBlank()) throw FormatException("A name cannot be empty.")
         val ascii = name.all { it.code in 0x20..0x7E }
         val bytes = if (ascii) {
-            val marker = originalBytes.firstOrNull()?.toInt()?.and(0xFF)
+            val marker = originalBytes?.firstOrNull()?.toInt()?.and(0xFF)?.takeIf { keepMarker }
             val prefix = if (marker != null && marker in 0x01..0x0B) byteArrayOf(marker.toByte()) else ByteArray(0)
             prefix + name.toByteArray(Charsets.US_ASCII)
         } else {
@@ -347,7 +479,8 @@ class SunplusDb15Adapter : FormatAdapter {
             }
             byteArrayOf(0x02) + body
         }
-        if (bytes.size > maxBytes) throw FormatException("'$name' is too long for this receiver (at most ${maxBytes - 1} characters).")
+        val prefix = bytes.size - name.length
+        if (bytes.size > maxBytes) throw FormatException("'$name' is too long for this receiver (at most ${maxBytes - prefix} characters).")
         return bytes
     }
 }

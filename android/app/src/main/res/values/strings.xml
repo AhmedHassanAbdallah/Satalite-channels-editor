@@ -172,4 +172,8 @@
     <string name="label_signature">Signature</string>
     <string name="common_not_found">Not found</string>
     <string name="project_edit_details">Edit device details</string>
+    <string name="filter_locked">Locked</string>
+    <string name="editor_lock">Lock</string>
+    <string name="editor_unlock">Unlock</string>
+    <string name="status_locked">Locked</string>
 </resources>

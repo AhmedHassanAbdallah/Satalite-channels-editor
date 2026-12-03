@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
@@ -241,7 +243,7 @@ private fun FilterRow(ui: EditorUi, vm: EditorViewModel) {
     val labels = listOf(
         Filter.ALL to R.string.filter_all, Filter.TV to R.string.filter_tv, Filter.RADIO to R.string.filter_radio,
         Filter.FTA to R.string.filter_fta, Filter.SCRAMBLED to R.string.filter_scrambled, Filter.HD to R.string.filter_hd,
-        Filter.HIDDEN to R.string.filter_hidden,
+        Filter.HIDDEN to R.string.filter_hidden, Filter.LOCKED to R.string.filter_locked,
     )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         labels.forEach { (f, label) -> FilterChip(selected = ui.filter == f, onClick = { vm.setFilter(f) }, label = { Text(stringResource(label)) }) }
@@ -282,7 +284,10 @@ private fun ChannelRowView(row: ChannelRow, selected: Boolean, onClick: () -> Un
                 )
                 Column(Modifier.weight(1f)) {
                     Text(row.satellite, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                    Text(row.tuning, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        row.tuning + if (row.favourites.isEmpty()) "" else "  ★" + row.favourites.joinToString(","),
+                        maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -292,7 +297,8 @@ private fun ChannelRowView(row: ChannelRow, selected: Boolean, onClick: () -> Un
                     when (row.kind) { ServiceKind.TV -> "TV"; ServiceKind.RADIO -> "R"; else -> "D" },
                     style = MaterialTheme.typography.labelSmall,
                 )
-                if (row.scrambled) Icon(Icons.Filled.Lock, stringResource(R.string.status_scrambled), Modifier.size(14.dp))
+                if (row.scrambled) Icon(Icons.Filled.Key, stringResource(R.string.status_scrambled), Modifier.size(14.dp))
+                if (row.locked) Icon(Icons.Filled.Lock, stringResource(R.string.status_locked), Modifier.size(14.dp))
                 if (row.hidden) Icon(Icons.Filled.VisibilityOff, stringResource(R.string.status_hidden), Modifier.size(14.dp))
             }
         }
@@ -321,6 +327,10 @@ private fun SelectionBar(ui: EditorUi, vm: EditorViewModel, onDelete: () -> Unit
                 )
                 DropdownMenuItem(text = { Text(stringResource(R.string.editor_hide)) }, leadingIcon = { Icon(Icons.Filled.VisibilityOff, null) }, onClick = { vm.setHiddenSelected(true); more = false })
                 DropdownMenuItem(text = { Text(stringResource(R.string.editor_show)) }, leadingIcon = { Icon(Icons.Filled.Visibility, null) }, onClick = { vm.setHiddenSelected(false); more = false })
+                if (ui.supportsLock) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.editor_lock)) }, leadingIcon = { Icon(Icons.Filled.Lock, null) }, onClick = { vm.setLockedSelected(true); more = false })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.editor_unlock)) }, leadingIcon = { Icon(Icons.Filled.LockOpen, null) }, onClick = { vm.setLockedSelected(false); more = false })
+                }
                 DropdownMenuItem(text = { Text(stringResource(R.string.editor_add_to_list)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) }, onClick = { addMenu = true; more = false })
                 if (ui.selectedList != null) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.editor_remove_from_list)) }, onClick = { vm.removeSelectedFromList(); more = false })
@@ -373,6 +383,7 @@ private fun ChannelDetailsDialog(vm: EditorViewModel, serviceId: String, onRenam
                     }
                     KeyValue(stringResource(R.string.detail_ca), ca)
                     if (s.hidden) Text(stringResource(R.string.status_hidden), color = MaterialTheme.colorScheme.error)
+                    if (s.locked) Text(stringResource(R.string.status_locked), color = MaterialTheme.colorScheme.error)
                 }
             }
         },
