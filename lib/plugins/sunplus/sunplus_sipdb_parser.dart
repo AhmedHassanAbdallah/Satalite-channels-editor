@@ -1,0 +1,168 @@
+import 'dart:typed_data';
+import '../../core/codecs/arabic_codecs.dart';
+import '../../core/models/receiver_database.dart';
+
+/// Supports Sunplus Gold Menu SIPDB (.bin) files (Menu_G / Menu_T).
+/// Verified layout: 32-byte header + sat*36 + tp*16 + (tv+radio)*88
+/// Checksum at offset 0x08 = 32-bit unsigned byte sum of payload[32..end].
+class SunplusSipdbParser implements ReceiverFormatPlugin {
+  static const int _headerSize = 32;
+  static const int _satSize = 36;
+  static const int _tpSize = 16;
+  static const int _chSize = 88;
+
+  @override
+  String get formatId => 'sunplus_sipdb';
+
+  @override
+  String get displayName => 'Sunplus Gold Menu SIPDB (.bin)';
+
+  @override
+  bool canParse(Uint8List bytes) {
+    if (bytes.length < 128) return false;
+    return bytes[0] == 0x30 &&
+        bytes[1] == 0x00 &&
+        bytes[2] == 0x49 && // 'I'
+        bytes[3] == 0x53 && // 'S'
+        bytes[14] == 0x53 && // 'S'
+        bytes[15] == 0x49; // 'I' ('SIPSATA')
+  }
+
+  @override
+  ReceiverDatabase parse(Uint8List bytes, {required String fileName}) {
+    final bd = ByteData.sublistView(bytes);
+    final satCount = bytes[23];
+    final tpCount = bd.getUint16(24, Endian.little);
+    final tvCount = bd.getUint16(26, Endian.little);
+    final radioCount = bd.getUint16(28, Endian.little);
+
+    int offset = _headerSize;
+    final satellites = <Satellite>[];
+    for (int i = 0; i < satCount; i++) {
+      final raw = Uint8List.fromList(bytes.sublist(offset, offset + _satSize));
+      final name = _decodeText(raw.sublist(4, 24));
+      satellites.add(Satellite(id: i, name: name, rawBytes: raw));
+      offset += _satSize;
+    }
+
+    final transponders = <Transponder>[];
+    for (int i = 0; i < tpCount; i++) {
+      final raw = Uint8List.fromList(bytes.sublist(offset, offset + _tpSize));
+      final tbd = ByteData.sublistView(raw);
+      transponders.add(
+        Transponder(
+          id: i,
+          satId: 0,
+          frequencyMhz: tbd.getUint16(0, Endian.little),
+          symbolRate: tbd.getUint16(2, Endian.little),
+          polarity: raw[8] == 0 ? Polarity.vertical : Polarity.horizontal,
+          flags: raw[8],
+          rawRecord: raw,
+        ),
+      );
+      offset += _tpSize;
+    }
+
+    final tvChannels = <Channel>[];
+    final radioChannels = <Channel>[];
+    final total = tvCount + radioCount;
+
+    for (int i = 0; i < total; i++) {
+      final raw = Uint8List.fromList(bytes.sublist(offset, offset + _chSize));
+      final cbd = ByteData.sublistView(raw);
+      final name = _decodeText(raw.sublist(2, 40));
+      final tpId = cbd.getUint16(40, Endian.little);
+      final pmtPid = cbd.getUint16(42, Endian.little);
+      final vpid = cbd.getUint16(52, Endian.little);
+      final pcrPid = cbd.getUint16(80, Endian.little);
+      final sid = cbd.getUint16(82, Endian.little);
+
+      final isRadio = i >= tvCount || vpid == 0x1FFF;
+      final ch = Channel(
+        originalIndex: i,
+        name: name.trimRight(),
+        vpid: vpid,
+        pcrPid: pcrPid,
+        sid: sid,
+        pmtPid: pmtPid,
+        tpId: tpId,
+        isRadio: isRadio,
+        rawRecord: raw,
+      );
+      if (isRadio) {
+        radioChannels.add(ch);
+      } else {
+        tvChannels.add(ch);
+      }
+      offset += _chSize;
+    }
+
+    return ReceiverDatabase(
+      formatId: formatId,
+      formatLabel: displayName,
+      sourceFileName: fileName,
+      rawFileHeader: Uint8List.fromList(bytes.sublist(0, _headerSize)),
+      satellites: satellites,
+      transponders: transponders,
+      tvChannels: tvChannels,
+      radioChannels: radioChannels,
+      rawTailSection: Uint8List.fromList(bytes.sublist(offset)),
+    );
+  }
+
+  @override
+  Uint8List export(ReceiverDatabase db) {
+    final payload = BytesBuilder(copy: false);
+    for (final s in db.satellites) {
+      payload.add(s.rawBytes);
+    }
+    for (final t in db.transponders) {
+      payload.add(t.rawRecord);
+    }
+    for (final ch in [...db.tvChannels, ...db.radioChannels]) {
+      final rec = Uint8List.fromList(ch.rawRecord);
+      rec.setRange(2, 40, _encodeText(ch.name, 38));
+      payload.add(rec);
+    }
+    payload.add(db.rawTailSection);
+
+    final body = payload.toBytes();
+    int byteSum = 0;
+    for (final b in body) {
+      byteSum = (byteSum + b) & 0xFFFFFFFF;
+    }
+
+    final hdr = Uint8List.fromList(db.rawFileHeader);
+    final hbd = ByteData.sublistView(hdr);
+    hbd.setUint32(4, body.length, Endian.little);
+    hbd.setUint32(8, byteSum, Endian.little); // Critical SIPDB checksum!
+    hdr[23] = db.satellites.length;
+    hbd.setUint16(24, db.transponders.length, Endian.little);
+    hbd.setUint16(26, db.tvChannels.length, Endian.little);
+    hbd.setUint16(28, db.radioChannels.length, Endian.little);
+
+    return (BytesBuilder(copy: false)..add(hdr)..add(body)).toBytes();
+  }
+
+  String _decodeText(List<int> slice) {
+    if (slice.isEmpty) return '';
+    return slice[0] == 0x02
+        ? Iso88596Codec.decode(slice.sublist(1))
+        : Iso88596Codec.decode(slice);
+  }
+
+  Uint8List _encodeText(String text, int fixedLen) {
+    final out = Uint8List(fixedLen);
+    if (containsArabic(text)) {
+      out[0] = 0x02;
+      final enc = Iso88596Codec.encode(text);
+      final n = enc.length > fixedLen - 2 ? fixedLen - 2 : enc.length;
+      out.setRange(1, 1 + n, enc);
+    } else {
+      final enc = Iso88596Codec.encode(text);
+      final n = enc.length > fixedLen - 1 ? fixedLen - 1 : enc.length;
+      out.setRange(0, n, enc);
+    }
+    return out;
+  }
+}

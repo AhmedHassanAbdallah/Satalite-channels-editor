@@ -1,7 +1,8 @@
-name: Build
+name: Build APK
 
 on:
   push:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -19,41 +20,28 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
 
-      - name: Engine tests
-        run: ./gradlew test --stacktrace 2>&1 | tee engine.log
+      - name: Get dependencies
+        run: flutter pub get
 
-      - name: Build Android APK
-        working-directory: android
-        run: ./gradlew :app:assembleDebug --stacktrace 2>&1 | tee ../android.log
+      # Deprecation notices are info level; errors and warnings still fail the build.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test
+
+      - name: Build debug APK
+        run: flutter build apk --debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: universal-channel-editor-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: sat-master-editor-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-
-      - name: Upload test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-reports
-          path: "**/build/reports/tests/"
-          if-no-files-found: ignore
-
-      # Compiler and Gradle errors as annotations, so they are readable without the raw log.
-      - name: Report build errors
-        if: failure()
-        run: |
-          for f in engine.log android.log; do
-            [ -f "$f" ] || continue
-            grep -E "^e: |^w: .*error|error:|What went wrong|FAILED|Could not|Execution failed|> " "$f" | grep -v "^w: " | head -400 > "$f.errors" || true
-            split -l 40 -d "$f.errors" "$f.part."
-            for p in "$f".part.*; do
-              [ -f "$p" ] || continue
-              msg=$(sed -e 's/%/%25/g' "$p" | sed -e ':a;N;$!ba;s/\r/%0D/g;s/\n/%0A/g')
-              echo "::error title=$f ($p)::$msg"
-            done
-          done
