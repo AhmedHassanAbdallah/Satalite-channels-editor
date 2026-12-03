@@ -58,9 +58,11 @@ class _OnlineDataScreenState extends State<OnlineDataScreen> {
       context,
       r.ok
           ? 'تم التحديث ✅ أحدث أسماء وترددات بقت عندك.'
-          : r.updatedFiles > 0
-              ? 'اتحدّث ${r.updatedFiles} ملف، وفيه ${r.failedFiles.length} ما اتحمّلش. جرّب تاني.'
-              : 'مفيش إنترنت أو السيرفر مش متاح دلوقتي. جرّب تاني.',
+          : r.notPublished.isNotEmpty
+              ? 'السيرفر شغال، بس البيانات لسه مش منشورة على الفرع الرئيسي للمشروع. التطبيق هيستخدم النسخة اللي جواه.'
+              : r.updatedFiles > 0
+                  ? 'اتحدّث ${r.updatedFiles} ملف، وفيه ${r.failedFiles.length} ما اتحمّلش. جرّب تاني.'
+                  : 'مفيش إنترنت أو السيرفر مش متاح دلوقتي. جرّب تاني.',
     );
     await _load();
   }

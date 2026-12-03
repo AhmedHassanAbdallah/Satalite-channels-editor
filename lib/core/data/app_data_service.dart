@@ -13,11 +13,15 @@ import '../sync/cloud_frequency_sync.dart';
 class DataUpdateResult {
   final int updatedFiles;
   final List<String> failedFiles;
+
+  /// Files the server answered 404 for (not published on the main branch yet).
+  final List<String> notPublished;
   final DateTime time;
 
   const DataUpdateResult({
     required this.updatedFiles,
     required this.failedFiles,
+    this.notPublished = const [],
     required this.time,
   });
 
@@ -73,9 +77,15 @@ class AppDataService {
   static Future<DataUpdateResult> updateFromInternet() async {
     var updated = 0;
     final failed = <String>[];
+    final notPublished = <String>[];
     for (final name in files) {
       try {
         final resp = await http.get(Uri.parse('$baseUrl$name')).timeout(const Duration(seconds: 20));
+        if (resp.statusCode == 404) {
+          notPublished.add(name);
+          failed.add(name);
+          continue;
+        }
         if (resp.statusCode != 200) throw HttpException('HTTP ${resp.statusCode}');
         final text = utf8.decode(resp.bodyBytes);
         jsonDecode(text) as Map<String, dynamic>;
@@ -89,6 +99,11 @@ class AppDataService {
     }
     final now = DateTime.now();
     if (updated > 0) await AppSettings.setLastDataUpdate(now);
-    return DataUpdateResult(updatedFiles: updated, failedFiles: failed, time: now);
+    return DataUpdateResult(
+      updatedFiles: updated,
+      failedFiles: failed,
+      notPublished: notPublished,
+      time: now,
+    );
   }
 }
