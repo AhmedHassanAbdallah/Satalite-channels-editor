@@ -25,12 +25,12 @@ data class ResearchItem(
 
 object ResearchStatus {
     val items: List<ResearchItem> = listOf(
-        ResearchItem("GX (GX6605 / GX6605H, Chmax, H-series …)", ResearchItem.Kind.RECEIVER, ResearchState.SAMPLES_AVAILABLE_NOT_ANALYSED,
-            "Reference archive lists BIN/SDX/DB samples; the archive was not available to the build yet."),
-        ResearchItem("Sunplus (Vanilla HSP, HSP V1–V3, Combo, Multistream …)", ResearchItem.Kind.RECEIVER, ResearchState.SAMPLES_AVAILABLE_NOT_ANALYSED,
-            "Reference archive lists samples; analysis pending."),
-        ResearchItem("Other receivers in the reference archive (Qmax, Salik, Star Net, Omega, Power Star, Royal, Sega …)", ResearchItem.Kind.RECEIVER, ResearchState.SAMPLES_AVAILABLE_NOT_ANALYSED,
-            "Folder names are not proof of format; each file is classified by content."),
+        ResearchItem("GX .sdx (Qmax, H-series H3–H10, Salik …)", ResearchItem.Kind.RECEIVER, ResearchState.ANALYSING,
+            "25 samples analysed: the content is compressed or encrypted and the structure is unknown. (GX .chl files are supported.)"),
+        ResearchItem("SIPDB (Golden Menu receivers)", ResearchItem.Kind.RECEIVER, ResearchState.SAMPLES_AVAILABLE_NOT_ANALYSED,
+            "4 samples in the reference archive; not analysed yet."),
+        ResearchItem("Full flash images (e.g. H1 MINI PLUS 4 MB dumps)", ResearchItem.Kind.RECEIVER, ResearchState.ANALYSING,
+            "Whole-memory dumps, not channel lists; the channel area has not been located. (Sunplus db15 .bin files are supported read-only.)"),
         ResearchItem("ALi / MStar / Novatek / Broadcom based receivers", ResearchItem.Kind.RECEIVER, ResearchState.NEEDS_SAMPLES, "Need channel files exported from real devices."),
         ResearchItem("Starsat, Tiger, Geant, MediaStar, Echolink, Samsat, Truman, Vision", ResearchItem.Kind.RECEIVER, ResearchState.NEEDS_SAMPLES, "Brands often reuse chipset-vendor formats; must be verified per model."),
         ResearchItem("Samsung TV", ResearchItem.Kind.SMART_TV, ResearchState.NEEDS_SAMPLES, "Export/import via USB varies by series and year."),

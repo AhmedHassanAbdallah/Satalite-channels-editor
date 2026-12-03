@@ -1,6 +1,7 @@
 package com.uce.formats.catalog
 
 import com.uce.core.engine.detect.ReadOutcome
+import com.uce.core.engine.detect.ReportFormatter
 import com.uce.core.engine.format.SupportLevel
 import com.uce.core.engine.io.SourceBundle
 import com.uce.core.engine.io.SourceFile
@@ -35,5 +36,15 @@ class DetectionEngineTest {
         val report = BuiltInFormats.detectionEngine().analyze(SourceBundle.single("Combo 8M.bin", bytes))
         assertTrue(report.isUnknown)
         assertTrue(report.observations.any { it.contains("0xFF") }, "${report.observations}")
+    }
+
+    @Test
+    fun `file names containing percent signs do not break the analysis`() {
+        // Real sample name from the reference archive: "نايل عربى_90%_702.bin".
+        val bytes = ByteArray(70_000) { 0xFF.toByte() }.also { Random(7).nextBytes(it, 0, 20_000) }
+        val report = BuiltInFormats.detectionEngine().analyze(SourceBundle.single("نايل عربى_90%_702 %s %n %_.bin", bytes))
+        assertTrue(report.isUnknown)
+        assertTrue(report.observations.any { it.contains("90%_702 %s %n %_") }, "${report.observations}")
+        ReportFormatter.render(report)
     }
 }

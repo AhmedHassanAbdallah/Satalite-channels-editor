@@ -2,15 +2,16 @@
 
 An offline-first Android app for reading, editing and managing channel lists of satellite receivers and smart TVs. It uses a pluggable format engine and never modifies the original file.
 
-> **Status (phase 1):**
+> **Status (phase 3):**
 > - The format engine is implemented and covered by automated tests.
-> - The first supported format is **Enigma2** (lamedb v4: read/write; lamedb v5: read).
-> - The Android app builds in CI (GitHub Actions); it has **not yet been tested on a phone**.
-> - No receiver/TV format from the reference archive is supported yet: the archive has not been analysed.
+> - Supported formats: **Enigma2** (lamedb v4: read/write; v5: read), **GX `.chl`** (read/write),
+>   **Sunplus db15 `.bin`** (read only). No written file has been tested on a receiver yet.
+> - The Android app builds in CI (GitHub Actions) and installs on a phone.
+> - Still unsupported from the reference archive: GX `.sdx`, SIPDB, flash images (see `docs/COMPATIBILITY.md`).
 
 - Architecture and engineering analysis (Arabic): [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - What is supported and how it was verified: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)
-- Enigma2 format notes: [`docs/formats/enigma2.md`](docs/formats/enigma2.md)
+- Format notes: [`Enigma2`](docs/formats/enigma2.md), [`GX .chl`](docs/formats/gx-chl.md), [`Sunplus db15`](docs/formats/sunplus-db15.md)
 - Phases: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - Analysing receiver samples: [`samples/README.md`](samples/README.md)
 
@@ -20,6 +21,8 @@ An offline-first Android app for reading, editing and managing channel lists of 
 core/model        Universal channel model (no dependencies)
 core/engine       Safe import, probing, detection, editing, validation, export pipeline, blob storage
 formats/enigma2   Enigma2 adapter + fixtures and tests
+formats/gx        GX "chmax" .chl adapter (read/write) + tests
+formats/sunplus   Sunplus db15 .bin adapter (read) + tests
 formats/catalog   Registry of built-in formats + research status of other families
 tools/format-lab  Desktop CLI for cataloguing and diffing sample files
 android/          Android app (separate Gradle build that includes the engine)

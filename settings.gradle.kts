@@ -33,6 +33,8 @@ rootProject.name = "UniversalChannelEditor"
 include(":core:model")
 include(":core:engine")
 include(":formats:enigma2")
+include(":formats:gx")
+include(":formats:sunplus")
 include(":formats:catalog")
 include(":tools:format-lab")
 

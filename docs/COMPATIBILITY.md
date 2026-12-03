@@ -17,14 +17,30 @@ Support levels used everywhere in the app and the code:
 |---|---|---|---|
 | Enigma2 lamedb v4 + bouquets | 3 | 15 automated tests (`Enigma2AdapterTest`) | — not yet |
 | Enigma2 lamedb v5 | 2 | v5 read test | — not yet |
+| GX "chmax" `.chl` ([details](formats/gx-chl.md)) | 3 | `GxChlAdapterTest` (9 tests) + 6 real files: byte-exact round trip and verified edit cycle | — not yet |
+| Sunplus `db15` `.bin` ([details](formats/sunplus-db15.md)) | 2 (read only) | `SunplusDb15AdapterTest` (24 layouts) + all 124 real db15 files read | — not yet |
+
+Real sample files are tested locally only (`PrivateSamplesTest`, `UCE_PRIVATE_SAMPLES=<folder>`); they are not
+in the repository because their redistribution rights are unknown.
+
+## Reference archive coverage (2 archives, 171 files)
+
+| Files | Content | Status |
+|---|---|---|
+| 124 `.bin` | Sunplus db15 (Vanilla, Multistream, Combo 4M/8M/16M, Combo2517, Sun Plus Dakki, NET-1TN-LED, Royal/Star Net, BlueMenu, 90 % 702) | Read |
+| 6 `.chl` (2 inside nested RARs) | GX chmax | Read + write |
+| 25 `.sdx` | GX (Qmax, H-series, Salik …): high-entropy, compressed or encrypted | **Not understood** |
+| 4 `.bin` | "SIPDB" (Golden Menu) | **Not analysed yet** |
+| 2 `.bin` | H1 MINI PLUS: 4 MB flash images, not a channel list | Out of scope for now |
+| 10 images | Screenshots / photos in the sample folders | Not channel data |
 
 ## Under research (NOT supported, no read or write)
 
 | Family | Status |
 |---|---|
-| GX (NationalChip) receivers | Samples exist in the reference archive; **not analysed yet** |
-| Sunplus receivers | Samples exist in the reference archive; **not analysed yet** |
-| Other brands in the archive (BIN/SDX/DB/SERVICE/CHL) | **Not analysed yet** |
+| GX `.sdx` (Qmax, H-series, Salik …) | 25 samples; content is compressed or encrypted, structure unknown |
+| SIPDB (Golden Menu) | 4 samples; not analysed yet |
+| Full flash images (H1 MINI PLUS) | 2 samples; channel area not located |
 | ALi, MStar, Montage, other chipsets | Need samples |
 | Smart TVs (Samsung, LG, Sony, Philips, TCL, Hisense, …) | Need samples exported from each TV |
 

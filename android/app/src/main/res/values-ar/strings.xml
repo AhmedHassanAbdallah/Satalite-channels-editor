@@ -17,7 +17,7 @@
     <string name="analysis_failed">تعذر فتح الملف</string>
     <string name="analysis_identified">الصيغة المكتشفة</string>
     <string name="analysis_unknown">صيغة غير معروفة</string>
-    <string name="analysis_unknown_body">هذا الإصدار يدعم حتى الآن صيغة Enigma2 فقط (lamedb وbouquets). ملفات ريسيفرات صن بلص وجي إكس وغيرها (BIN وSDX وDB…) قيد التحليل ولم يُضف دعمها بعد، لذلك تظهر كصيغة غير معروفة حتى لو كانت سليمة. لم يُعدَّل الملف. احفظه في مكتبة العينات وشارك التقرير الفني ليساعد في إضافة دعمه.</string>
+    <string name="analysis_unknown_body">هذا الإصدار يدعم: Enigma2 (lamedb وbouquets)، وملفات جي إكس ‎.chl، وملفات صن بلص db15 ‎.bin (قراءة فقط). صيغ أخرى مثل جي إكس ‎.sdx وملفات SIPDB لم يُضف دعمها بعد، لذلك تظهر كصيغة غير معروفة حتى لو كانت سليمة. لم يُعدَّل الملف. احفظه في مكتبة العينات وشارك التقرير الفني ليساعد في إضافة دعمه.</string>
     <string name="analysis_confidence">نسبة الثقة: %1$d%%</string>
     <string name="analysis_version">الإصدار: %1$s</string>
     <string name="analysis_level">مستوى الدعم %1$d: %2$s</string>

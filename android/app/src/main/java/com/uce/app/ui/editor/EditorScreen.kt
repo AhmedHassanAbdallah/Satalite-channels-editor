@@ -364,7 +364,14 @@ private fun ChannelDetailsDialog(vm: EditorViewModel, serviceId: String, onRenam
                     KeyValue("PCR", s.pids.pcr?.toString() ?: "—")
                     s.pids.teletext?.let { KeyValue("Teletext", it.toString()) }
                     s.pids.subtitle?.let { KeyValue("Subtitle", it.toString()) }
-                    KeyValue(stringResource(R.string.detail_ca), if (s.caSystemIds.isEmpty()) stringResource(R.string.status_fta) else s.caSystemIds.joinToString { "%04X".format(it) })
+                    // CAIDs when the file lists them, else the file's own scrambled flag; "—" when the file stores neither.
+                    val ca = when {
+                        s.caSystemIds.isNotEmpty() -> s.caSystemIds.joinToString { "%04X".format(it) }
+                        s.scrambledFlag == true -> stringResource(R.string.status_scrambled)
+                        s.scrambledFlag == false -> stringResource(R.string.status_fta)
+                        else -> "—"
+                    }
+                    KeyValue(stringResource(R.string.detail_ca), ca)
                     if (s.hidden) Text(stringResource(R.string.status_hidden), color = MaterialTheme.colorScheme.error)
                 }
             }

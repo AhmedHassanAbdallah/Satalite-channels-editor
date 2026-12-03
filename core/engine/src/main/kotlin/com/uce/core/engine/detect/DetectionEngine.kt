@@ -78,12 +78,15 @@ class DetectionEngine(private val registry: FormatRegistry, private val threshol
                 }
             }
             if (p.isLikelyCompressedOrEncrypted && p.signatures.isEmpty()) {
-                out += "${p.name}: very high entropy (%.2f bits/byte) — likely compressed or encrypted.".format(java.util.Locale.ROOT, p.entropy)
+                out += "${p.name}: very high entropy (${fmt("%.2f", p.entropy)} bits/byte) — likely compressed or encrypted."
             }
-            if (p.ffRatio > 0.3) out += "${p.name}: %.0f%% of bytes are 0xFF — typical of a raw flash dump/partition image.".format(java.util.Locale.ROOT, p.ffRatio * 100)
-            p.strides.firstOrNull()?.let { out += "${p.name}: repeating structure every ${it.stride} bytes (×%.1f above chance) — candidate record size.".format(java.util.Locale.ROOT, it.lift) }
+            if (p.ffRatio > 0.3) out += "${p.name}: ${fmt("%.0f", p.ffRatio * 100)}% of bytes are 0xFF — typical of a raw flash dump/partition image."
+            p.strides.firstOrNull()?.let { out += "${p.name}: repeating structure every ${it.stride} bytes (×${fmt("%.1f", it.lift)} above chance) — candidate record size." }
             p.structureHints.forEach { out += "${p.name}: $it" }
         }
         return out
     }
+
+    /** File names are untrusted text: they must never become part of a format pattern (a name with '%' would crash). */
+    private fun fmt(pattern: String, value: Double) = String.format(java.util.Locale.ROOT, pattern, value)
 }
