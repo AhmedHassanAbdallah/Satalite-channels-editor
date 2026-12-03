@@ -12,6 +12,18 @@ import com.uce.core.engine.edit.RemoveEntries
 import com.uce.core.engine.edit.RenameService
 import com.uce.core.engine.edit.SetHidden
 import com.uce.core.engine.edit.SetLocked
+import com.uce.core.engine.edit.AddTransponder
+import com.uce.core.engine.edit.DeleteTransponders
+import com.uce.core.engine.edit.RemoveEmptyTransponders
+import com.uce.core.engine.edit.RenameServices
+import com.uce.core.engine.edit.UpdateSatellite
+import com.uce.core.engine.edit.UpdateTransponder
+import com.uce.core.engine.detect.ReadOutcome
+import com.uce.core.engine.match.NameTransfer
+import com.uce.core.model.Polarization
+import com.uce.core.model.Satellite
+import com.uce.core.model.Transponder
+import android.net.Uri
 import com.uce.core.engine.edit.SortKey
 import com.uce.core.engine.edit.SortList
 import com.uce.core.engine.export.ExportOutcome
@@ -34,6 +46,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class RowType { SERVICE, MARKER, OPAQUE }
+
+enum class EditorTab { CHANNELS, SATELLITES, TRANSPONDERS }
+
+data class SatelliteRow(
+    val id: String,
+    val name: String,
+    val position: String,
+    val lnb: String?,
+    /** 1–4 = A–D, null = none. */
+    val diseqcPort: Int?,
+    val motorPosition: Int?,
+    val transponders: Int,
+    val channels: Int,
+)
+
+data class TransponderRow(
+    val id: String,
+    val satelliteId: String?,
+    val satellite: String,
+    val summary: String,
+    val channels: Int,
+)
+
+sealed interface TransferState {
+    data object Loading : TransferState
+    data class Failed(val message: String) : TransferState
+    data class Ready(val source: String, val result: NameTransfer.Result) : TransferState
+}
 
 enum class Filter { ALL, TV, RADIO, FTA, SCRAMBLED, HD, HIDDEN, LOCKED }
 
@@ -73,6 +113,14 @@ data class EditorUi(
     val saving: Boolean = false,
     val supportsLock: Boolean = false,
     val supportsHidden: Boolean = true,
+    val tab: EditorTab = EditorTab.CHANNELS,
+    val satellites: List<SatelliteRow> = emptyList(),
+    val transponders: List<TransponderRow> = emptyList(),
+    val transponderSatellite: String? = null,
+    val emptyTransponders: Int = 0,
+    val canEditSatellites: Boolean = false,
+    val canEditTransponders: Boolean = false,
+    val transfer: TransferState? = null,
 ) {
     /** Reordering only makes sense on the unfiltered list. */
     val canReorder: Boolean get() = selectedList != null && filter == Filter.ALL && query.isBlank()
@@ -108,6 +156,8 @@ class EditorViewModel(private val container: AppContainer, private val projectId
                 _ui.value = EditorUi(
                     loading = false, formatName = a.descriptor.displayName, canWrite = a.descriptor.level.canWrite,
                     supportsLock = a.descriptor.capabilities.parentalLock, supportsHidden = a.descriptor.capabilities.hiddenFlag,
+                    canEditSatellites = a.descriptor.level.canWrite && a.descriptor.capabilities.satelliteEditing,
+                    canEditTransponders = a.descriptor.level.canWrite && a.descriptor.capabilities.transponderEditing,
                 )
                 refresh()
             } catch (e: Exception) {
@@ -147,6 +197,67 @@ class EditorViewModel(private val container: AppContainer, private val projectId
     }
 
     fun rename(serviceId: String, name: String) = apply(RenameService(serviceId, name))
+
+    // ---------------------------------------------------------------- satellites / transponders
+
+    fun selectTab(tab: EditorTab) { _ui.value = _ui.value.copy(tab = tab, selection = emptySet()); refresh() }
+    fun setTransponderSatellite(id: String?) { _ui.value = _ui.value.copy(transponderSatellite = id); refresh() }
+    fun satellite(id: String): Satellite? = session?.current?.satelliteById?.get(id)
+    fun transponder(id: String): Transponder? = session?.current?.transponderById?.get(id)
+    fun satelliteChoices(): List<Pair<String, String>> = session?.current?.satellites?.map { it.id to "${it.displayName} (${it.position.label()})" }.orEmpty()
+    fun transponderChannels(id: String): Int = session?.current?.let { DeleteTransponders.channelCount(it, setOf(id)) } ?: 0
+
+    fun saveSatellite(satellite: Satellite) = apply(UpdateSatellite(satellite))
+
+    /** Adds a transponder when [id] is null, otherwise changes frequency / symbol rate / polarisation / satellite. */
+    fun saveTransponder(id: String?, satelliteId: String, frequencyMHz: Int, symbolRateKs: Int, polarization: Polarization) {
+        val db = session?.current ?: return
+        if (id == null) {
+            apply(AddTransponder(Transponder(AddTransponder.newId(db), satelliteId, null, null, SatelliteTuning(frequencyMHz * 1000, symbolRateKs * 1000, polarization))))
+        } else {
+            val t = db.transponderById[id] ?: return
+            val base = t.tuning as? SatelliteTuning ?: return
+            apply(UpdateTransponder(t.copy(satelliteId = satelliteId, tuning = base.copy(frequencyKHz = frequencyMHz * 1000, symbolRate = symbolRateKs * 1000, polarization = polarization))))
+        }
+    }
+
+    fun deleteTransponder(id: String) = apply(DeleteTransponders(setOf(id)))
+    fun removeEmptyTransponders() = apply(RemoveEmptyTransponders)
+
+    // ---------------------------------------------------------------- name transfer wizard
+
+    /** Reads another channel file (any supported format) and matches its channels to this one. Nothing changes yet. */
+    fun startNameTransfer(uris: List<Uri>) {
+        val db = session?.current ?: return
+        _ui.value = _ui.value.copy(transfer = TransferState.Loading)
+        viewModelScope.launch {
+            val state = withContext(Dispatchers.IO) {
+                try {
+                    val bundle = container.importReader.read(uris)
+                    val report = container.detection.analyze(bundle)
+                    when (val o = report.readOutcome) {
+                        is ReadOutcome.Success -> TransferState.Ready(
+                            "${bundle.label} · ${report.selected?.descriptor?.displayName ?: ""}",
+                            NameTransfer.match(db, o.result.database),
+                        )
+                        is ReadOutcome.Failure -> TransferState.Failed(o.message)
+                        ReadOutcome.NotSupported, null -> TransferState.Failed(report.selected?.descriptor?.displayName ?: bundle.label)
+                    }
+                } catch (e: Exception) {
+                    TransferState.Failed(e.message ?: e.toString())
+                }
+            }
+            _ui.value = _ui.value.copy(transfer = state)
+        }
+    }
+
+    fun applyNameTransfer() {
+        val ready = _ui.value.transfer as? TransferState.Ready ?: return
+        _ui.value = _ui.value.copy(transfer = null)
+        if (ready.result.matches.isNotEmpty()) apply(RenameServices(ready.result.names))
+    }
+
+    fun dismissNameTransfer() { _ui.value = _ui.value.copy(transfer = null) }
     fun deleteSelected() = apply(DeleteServices(selectedServiceIds()))
     fun setHiddenSelected(hidden: Boolean) = apply(SetHidden(selectedServiceIds(), hidden))
     fun setLockedSelected(locked: Boolean) = apply(SetLocked(selectedServiceIds(), locked))
@@ -235,7 +346,30 @@ class EditorViewModel(private val container: AppContainer, private val projectId
         }
         val q = ui.query.trim()
         val filtered = rows.filter { r -> matchesFilter(r, ui.filter) && (q.isEmpty() || matchesQuery(r, q, db)) }
+        val channelsPerTp = db.services.groupingBy { it.transponderId }.eachCount()
+        val tpPerSat = db.transponders.groupingBy { it.satelliteId }.eachCount()
+        val channelsPerSat = db.services.groupingBy { db.transponderOf(it)?.satelliteId }.eachCount()
+        val satellites = db.satellites.map { sat ->
+            SatelliteRow(
+                sat.id, sat.displayName, sat.position.label(),
+                sat.setup?.let { if (it.lnbLowMHz == it.lnbHighMHz) "${it.lnbLowMHz}" else "${it.lnbLowMHz}/${it.lnbHighMHz}" },
+                sat.setup?.diseqcPort, sat.setup?.motorPosition,
+                tpPerSat[sat.id] ?: 0, channelsPerSat[sat.id] ?: 0,
+            )
+        }
+        val tpSat = ui.transponderSatellite?.takeIf { it in db.satelliteById }
+        val transponders = db.transponders.filter { tpSat == null || it.satelliteId == tpSat }.map { t ->
+            TransponderRow(
+                t.id, t.satelliteId, db.satelliteOf(t)?.displayName ?: "",
+                (t.tuning as? SatelliteTuning)?.let { "${it.frequencyKHz / 1000} ${it.polarization.shortLabel} ${it.symbolRateKs}" } ?: t.tuning.summary(),
+                channelsPerTp[t.id] ?: 0,
+            )
+        }
         _ui.value = ui.copy(
+            satellites = satellites,
+            transponders = transponders,
+            transponderSatellite = tpSat,
+            emptyTransponders = db.transponders.count { (channelsPerTp[it.id] ?: 0) == 0 },
             selectedList = listId,
             lists = db.lists.map { it.id to it.name },
             rows = filtered,

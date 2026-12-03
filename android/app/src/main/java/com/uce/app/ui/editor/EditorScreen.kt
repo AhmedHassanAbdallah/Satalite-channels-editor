@@ -21,6 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -97,6 +100,9 @@ fun EditorScreen(projectId: Long, versionId: Long, onBack: () -> Unit) {
     var renameFor by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    val transferPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) vm.startNameTransfer(uris)
+    }
 
     LaunchedEffect(vm) {
         vm.events.collect { e ->
@@ -124,20 +130,22 @@ fun EditorScreen(projectId: Long, versionId: Long, onBack: () -> Unit) {
             ) {
                 IconButton(onClick = vm::undo, enabled = ui.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.editor_undo)) }
                 IconButton(onClick = vm::redo, enabled = ui.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.editor_redo)) }
+                if (ui.canWrite && !ui.loading && ui.error == null) {
+                    IconButton(onClick = { transferPicker.launch(arrayOf("*/*")) }) { Icon(Icons.Filled.DriveFileRenameOutline, stringResource(R.string.transfer_title)) }
+                }
                 if (ui.canWrite) {
                     IconButton(onClick = vm::save, enabled = ui.dirty && !ui.saving) { Icon(Icons.Filled.Save, stringResource(R.string.editor_save)) }
                 }
             }
         },
-        bottomBar = { if (ui.selection.isNotEmpty()) SelectionBar(ui, vm, onDelete = { confirmDelete = true }) },
+        bottomBar = { if (ui.tab == EditorTab.CHANNELS && ui.selection.isNotEmpty()) SelectionBar(ui, vm, onDelete = { confirmDelete = true }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         when {
             ui.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             ui.error != null -> Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) { Text(ui.error!!) }
             else -> Column(Modifier.fillMaxSize().padding(padding)) {
-                ListAndSearch(ui, vm)
-                FilterRow(ui, vm)
+                EditorTabs(ui, vm)
                 if (ui.saving) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -145,29 +153,15 @@ fun EditorScreen(projectId: Long, versionId: Long, onBack: () -> Unit) {
                         Text(stringResource(R.string.editor_saving), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                HeaderRow()
-                HorizontalDivider()
-                if (ui.rows.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.editor_empty)) }
-                } else {
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        items(ui.rows, key = { it.key }) { row ->
-                            ChannelRowView(
-                                row = row,
-                                selected = row.key in ui.selection,
-                                onClick = {
-                                    if (ui.selection.isNotEmpty()) vm.toggleSelection(row.key)
-                                    else if (row.serviceId != null) detailsFor = row.serviceId
-                                },
-                                onLongClick = { vm.toggleSelection(row.key) },
-                            )
-                            HorizontalDivider()
-                        }
-                    }
+                when (ui.tab) {
+                    EditorTab.SATELLITES -> SatellitesPane(ui, vm)
+                    EditorTab.TRANSPONDERS -> TranspondersPane(ui, vm)
+                    EditorTab.CHANNELS -> ChannelsPane(ui, vm, onDetails = { detailsFor = it })
                 }
             }
         }
     }
+    ui.transfer?.let { NameTransferDialog(it, vm) }
 
     detailsFor?.let { id ->
         ChannelDetailsDialog(vm, id, onRename = { renameFor = id; detailsFor = null }, onDismiss = { detailsFor = null })
@@ -206,6 +200,34 @@ fun EditorScreen(projectId: Long, versionId: Long, onBack: () -> Unit) {
             },
             confirmButton = { TextButton(onClick = { failure = null }) { Text(stringResource(R.string.common_close)) } },
         )
+    }
+}
+
+@Composable
+private fun ChannelsPane(ui: EditorUi, vm: EditorViewModel, onDetails: (String) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        ListAndSearch(ui, vm)
+        FilterRow(ui, vm)
+        HeaderRow()
+        HorizontalDivider()
+        if (ui.rows.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.editor_empty)) }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(ui.rows, key = { it.key }) { row ->
+                    ChannelRowView(
+                        row = row,
+                        selected = row.key in ui.selection,
+                        onClick = {
+                            if (ui.selection.isNotEmpty()) vm.toggleSelection(row.key)
+                            else if (row.serviceId != null) onDetails(row.serviceId)
+                        },
+                        onLongClick = { vm.toggleSelection(row.key) },
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
     }
 }
 
