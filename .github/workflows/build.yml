@@ -19,6 +19,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Fewer downloads from Maven Central (a 429 rate limit failed a build).
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
@@ -37,7 +39,7 @@ jobs:
         run: flutter test
 
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug || (echo "Retrying after a network error..." && sleep 60 && flutter build apk --debug)
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
