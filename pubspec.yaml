@@ -1,10 +1,10 @@
 name: sat_master_editor
 description: Universal Satellite Receiver Channel List Editor + Persistent Master List + Cloud Nilesat Sync
 publish_to: 'none'
-version: 0.3.0+1
+version: 0.5.0+1
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.5.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -17,6 +17,11 @@ dependencies:
   sqflite: ^2.3.3+1
   http: ^1.2.2
   shared_preferences: ^2.5.3
+  sqlite3: ^2.9.4
+  sqlite3_flutter_libs: ^0.5.42
+  archive: ^4.0.7
+  workmanager: ^0.10.10
+  flutter_local_notifications: ^22.3.3
 
 dev_dependencies:
   flutter_test:

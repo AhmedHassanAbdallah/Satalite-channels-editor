@@ -1,0 +1,887 @@
+{
+ "version": 1,
+ "files": [
+  {
+   "path": "90% عربي إصدار 702/نايل انجليزى_90%_702.bin",
+   "title": "نايل انجليزى 90% 702",
+   "group": "90% عربي إصدار 702",
+   "kind": "file",
+   "size": 83556,
+   "sha256": "d79f0e6f1e59328ed53236cbfa736e7a799f690e6bc0b4c221509b0e5957bbed",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "90% عربي إصدار 702/نايل عربى_90%_702.bin",
+   "title": "نايل عربى 90% 702",
+   "group": "90% عربي إصدار 702",
+   "kind": "file",
+   "size": 83268,
+   "sha256": "132ca910f0136296f46e793b5cfd3e146ee6543f3000e5cfeac0de24d9536cb6",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "NET-1TN-LED 128 و H6 ميني/128.jpeg",
+   "title": "128",
+   "group": "NET-1TN-LED 128 و H6 ميني",
+   "kind": "image",
+   "size": 53109,
+   "sha256": "9c93997e875d9126dc03a626ec20b4f70b59ab67a18772e17ccfeadaaf15b72f",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "NET-1TN-LED 128 و H6 ميني/H6MINI.jpg",
+   "title": "H6MINI",
+   "group": "NET-1TN-LED 128 و H6 ميني",
+   "kind": "image",
+   "size": 38695,
+   "sha256": "f17a7c492a767f9be87bb9b2a2c3eb9c0dfd3aaa624f075b1fc78cbf4a34df0f",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "NET-1TN-LED 128 و H6 ميني/AR_NET-1TN-LED-128.bin",
+   "title": "AR NET-1TN-LED-128",
+   "group": "NET-1TN-LED 128 و H6 ميني",
+   "kind": "file",
+   "size": 95720,
+   "sha256": "2d1f390b584ff5b87065f3dfb70f23c9f9f36de5561991e53a8fa7516c50fb40",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "NET-1TN-LED 128 و H6 ميني/EN_NET-1TN-LED-128.bin",
+   "title": "EN NET-1TN-LED-128",
+   "group": "NET-1TN-LED 128 و H6 ميني",
+   "kind": "file",
+   "size": 96096,
+   "sha256": "015cc6c83c031fa15f459d24d9602a840391d366a6cd2c35292c290768fed7fa",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "NET-1TN-LED 256/256.jpg",
+   "title": "256",
+   "group": "NET-1TN-LED 256",
+   "kind": "image",
+   "size": 80434,
+   "sha256": "58093f2bb36744d94297488dddc81c9861377493d500f06fa651ef7170c42edb",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "NET-1TN-LED 256/AR_NET-1TN-LED-256.bin",
+   "title": "AR NET-1TN-LED-256",
+   "group": "NET-1TN-LED 256",
+   "kind": "file",
+   "size": 95720,
+   "sha256": "2d1f390b584ff5b87065f3dfb70f23c9f9f36de5561991e53a8fa7516c50fb40",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "NET-1TN-LED 256/EN_NET-1TN-LED-256.bin",
+   "title": "EN NET-1TN-LED-256",
+   "group": "NET-1TN-LED 256",
+   "kind": "file",
+   "size": 96096,
+   "sha256": "015cc6c83c031fa15f459d24d9602a840391d366a6cd2c35292c290768fed7fa",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "أوميجا كلاسيك وباور ستار BlueMenu V2/نايل انجليزى_BlueMenu V2.bin",
+   "title": "نايل انجليزى BlueMenu V2",
+   "group": "أوميجا كلاسيك وباور ستار BlueMenu V2",
+   "kind": "file",
+   "size": 81720,
+   "sha256": "0cf16433fb20ca891356a649613f8476299d74d39c03b27940dd95c0a5d183df",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "أوميجا كلاسيك وباور ستار BlueMenu V2/نايل عربى_BlueMenu V2.bin",
+   "title": "نايل عربى BlueMenu V2",
+   "group": "أوميجا كلاسيك وباور ستار BlueMenu V2",
+   "kind": "file",
+   "size": 81436,
+   "sha256": "9bf42cf3ce0d9df0e76da4f34f84d908e9ff2fd6267f66206fdc2e209ecd4671",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "المنيو الذهبي Gold Menu/نايل انجليزى_SIPDB_Menu_G.bin",
+   "title": "نايل انجليزى SIPDB Menu G",
+   "group": "المنيو الذهبي Gold Menu",
+   "kind": "file",
+   "size": 81196,
+   "sha256": "77ed854fb1d3c535844c6ae49e2de71aa380ecc3c8dda0c0e7e55b4750bfb9e2",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "المنيو الذهبي Gold Menu/نايل انجليزى_SIPDB_Menu_T.bin",
+   "title": "نايل انجليزى SIPDB Menu T",
+   "group": "المنيو الذهبي Gold Menu",
+   "kind": "file",
+   "size": 81196,
+   "sha256": "37421ed864635b7685fb9e2669d6e67a9abda7d0c5ba3552065570a43adf00a6",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "المنيو الذهبي Gold Menu/نايل عربى_SIPDB__Menu_G.bin",
+   "title": "نايل عربى SIPDB Menu G",
+   "group": "المنيو الذهبي Gold Menu",
+   "kind": "file",
+   "size": 80876,
+   "sha256": "1ee427f6c3ccc0164e72f8899d40243e2e55d5a2ea80e8349400fb49456ce6fa",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "المنيو الذهبي Gold Menu/نايل عربى_SIPDB_Menu_T.bin",
+   "title": "نايل عربى SIPDB Menu T",
+   "group": "المنيو الذهبي Gold Menu",
+   "kind": "file",
+   "size": 80876,
+   "sha256": "f18d63301195b5b7d846f7c9247e2fd7f223c83d5f23aa2bf1ac3fa4d9d42f35",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "بريفكس وكامكس أوبشن (مربعات)/dump_all.bin",
+   "title": "dump all",
+   "group": "بريفكس وكامكس أوبشن (مربعات)",
+   "kind": "file",
+   "size": 4194304,
+   "sha256": "3776ca7163e5f9abc4d692dc3e57e3f2ec8c524801f2c44092ffb7ed0ddc0d06",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "تشيماكس Chmax/chmax_0 انجليزى.chl",
+   "title": "chmax 0 انجليزى",
+   "group": "تشيماكس Chmax",
+   "kind": "file",
+   "size": 2083427,
+   "sha256": "58b616493624523ea8de18712e4f932876561e19ea62d7cf95e2c833b9e3bcaa",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "تشيماكس Chmax/chmax_0 عربى.chl",
+   "title": "chmax 0 عربى",
+   "group": "تشيماكس Chmax",
+   "kind": "file",
+   "size": 1926497,
+   "sha256": "8ba742627943e35c3557cfc9536926538b3ab5429669021984fca02e2770213d",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "توين 4000/توين 4000 ثابت AR-20150101022446.db",
+   "title": "توين 4000 ثابت AR-20150101022446",
+   "group": "توين 4000",
+   "kind": "file",
+   "size": 458752,
+   "sha256": "9e4f0d129fc7b368e37088cdc73ed975ef0722ba7370c48ef28f6ab143e28b8a",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "توين 4000/توين 4000 ثابت EN-20150101033204.db",
+   "title": "توين 4000 ثابت EN-20150101033204",
+   "group": "توين 4000",
+   "kind": "file",
+   "size": 425984,
+   "sha256": "5acb3f2c0402efb9061509e0f72706a2b1f04f28e7b134c072172c9b81381a66",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "توين 4000/توين 4000 متحرك AR-20150101021846.db",
+   "title": "توين 4000 متحرك AR-20150101021846",
+   "group": "توين 4000",
+   "kind": "file",
+   "size": 1900544,
+   "sha256": "06bbfb3db4f81da81108e637fbde225b9a506e07990379119ae147e7158a4e56",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "توين 4000/توين 4000 متحرك EN-20150101012402.db",
+   "title": "توين 4000 متحرك EN-20150101012402",
+   "group": "توين 4000",
+   "kind": "file",
+   "size": 1654784,
+   "sha256": "2216399fc51960a5964f822ddc282d37ad883fa6db5434efdde57cb693948fbd",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "جي إكس H3-H4-H5-H6-H7 وسالك/كيوماكس H7 متحرك انجليزي/GX_HD_DatabaseV1.00_1.sdx",
+   "title": "كيوماكس H7 متحرك انجليزي",
+   "group": "جي إكس H3-H4-H5-H6-H7 وسالك",
+   "kind": "file",
+   "size": 128967,
+   "sha256": "fc98c4ab22d2a90267452aa06250700095e40a050683a8638d4c0d27fe321017",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "جي إكس H3-H4-H5-H6-H7 وسالك/كيوماكس H7 متحرك عربى/GX_HD_DatabaseV1.00_1.sdx",
+   "title": "كيوماكس H7 متحرك عربى",
+   "group": "جي إكس H3-H4-H5-H6-H7 وسالك",
+   "kind": "file",
+   "size": 117412,
+   "sha256": "99450cf1cc6e2094dda2eb04098e25fcc957984d5420bba1bbcce2f43b30f470",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "جي إكس H3-H4-H5-H6-H7 وسالك/كيوماكس H7 نايل انجليزى/GX_HD_DatabaseV1.00_1.sdx",
+   "title": "كيوماكس H7 نايل انجليزى",
+   "group": "جي إكس H3-H4-H5-H6-H7 وسالك",
+   "kind": "file",
+   "size": 26334,
+   "sha256": "19a6b718c258bac699aa3641f4d3f9ef0b24bfe9f9882cb260f1b03c5c0cb5a4",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "جي إكس H3-H4-H5-H6-H7 وسالك/كيوماكس H7 نايل عربى/GX_HD_DatabaseV1.00_1.sdx",
+   "title": "كيوماكس H7 نايل عربى",
+   "group": "جي إكس H3-H4-H5-H6-H7 وسالك",
+   "kind": "file",
+   "size": 25624,
+   "sha256": "9ae8820fbcd594b06d45220342c3b539aee19c760aaf76a50511f2d5f6411cdf",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "جي إكس H8-H9-H10 ميني XR/H 10 متحرك انجليزى/GX6605H_DatabaseV66.05_1.sdx",
+   "title": "H 10 متحرك انجليزى",
+   "group": "جي إكس H8-H9-H10 ميني XR",
+   "kind": "file",
+   "size": 127059,
+   "sha256": "6a5a1df08d8842872186a9813ba97ddff083ff91f1a61905dd3e1e466bafce17",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "جي إكس H8-H9-H10 ميني XR/H 10 متحرك عربى/GX6605H_DatabaseV66.05_1.sdx",
+   "title": "H 10 متحرك عربى",
+   "group": "جي إكس H8-H9-H10 ميني XR",
+   "kind": "file",
+   "size": 118105,
+   "sha256": "221f3761366764ea2cf3ed28b4437eb0853ce3dc00317182cf5705cb08624fa5",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "جي إكس H8-H9-H10 ميني XR/H 10 نايل انجليزى/GX6605H_DatabaseV66.05_1.sdx",
+   "title": "H 10 نايل انجليزى",
+   "group": "جي إكس H8-H9-H10 ميني XR",
+   "kind": "file",
+   "size": 25373,
+   "sha256": "0e620ceb52497ce2c49784da7e15f514b10b03ba10f62b003d65787ce3daf3f0",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "جي إكس H8-H9-H10 ميني XR/H 10 نايل عربى/GX6605H_DatabaseV66.05_1.sdx",
+   "title": "H 10 نايل عربى",
+   "group": "جي إكس H8-H9-H10 ميني XR",
+   "kind": "file",
+   "size": 25804,
+   "sha256": "e517c0b48b4c78aa2bafc7b0fcdf4377bbf5f45f1067e503d8132eaac2ff0807",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "رويال 999 وستار نت X5 والأشباه/1NET-1TN--LED1-64 نايل انجليزى.bin",
+   "title": "1NET-1TN--LED1-64 نايل انجليزى",
+   "group": "رويال 999 وستار نت X5 والأشباه",
+   "kind": "file",
+   "size": 84084,
+   "sha256": "5339439fb637aa92385bcdaaf96717a9d51813e83c534337f4ec0c3f29e1c4a0",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "رويال 999 وستار نت X5 والأشباه/1NET-1TN--LED1-64 نايل عربى.bin",
+   "title": "1NET-1TN--LED1-64 نايل عربى",
+   "group": "رويال 999 وستار نت X5 والأشباه",
+   "kind": "file",
+   "size": 83832,
+   "sha256": "235928dffc26d625bfc92f4d4e00c8451e07a2690fc75cf569d66b1b6bb82766",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "ستار نت سيجا/سيجا متحرك انجليزى.bin",
+   "title": "سيجا متحرك انجليزى",
+   "group": "ستار نت سيجا",
+   "kind": "file",
+   "size": 524616,
+   "sha256": "c42ee25fbe595c3d91b989a1f924d5ebeddb9bc4264b53d7eba98ef0a0ad8b2f",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "ستار نت سيجا/سيجا متحرك عربى.bin",
+   "title": "سيجا متحرك عربى",
+   "group": "ستار نت سيجا",
+   "kind": "file",
+   "size": 524172,
+   "sha256": "05d72cd2d489b3c18d164ba56d9e55ad08414596c20a27883fdf69aae6ea3e6f",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "ستار نت سيجا/سيجا نايل انجليزى.bin",
+   "title": "سيجا نايل انجليزى",
+   "group": "ستار نت سيجا",
+   "kind": "file",
+   "size": 107700,
+   "sha256": "7b186d7d8fe9fd425f70d0c26acfa76ce465ca3863606c64a2535140d9bdcba5",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "ستار نت سيجا/سيجا نايل عربى.bin",
+   "title": "سيجا نايل عربى",
+   "group": "ستار نت سيجا",
+   "kind": "file",
+   "size": 107108,
+   "sha256": "4c8a2fd5b55374f0e841df2f017dda7c9af71633f09e9d08e8bd5fce544903d9",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "ستار نت كاريوكي/متحرك انجليزى.SERVICE",
+   "title": "متحرك انجليزى",
+   "group": "ستار نت كاريوكي",
+   "kind": "file",
+   "size": 831520,
+   "sha256": "cadec08fe23fa61fe90f359ae860a6b21559fafb2f28eb7648c3fe837bb32291",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "ستار نت كاريوكي/متحرك عربى.SERVICE",
+   "title": "متحرك عربى",
+   "group": "ستار نت كاريوكي",
+   "kind": "file",
+   "size": 831520,
+   "sha256": "6a47103f357f14ea7c4e967092a4474fe445a6cdad7a93b19e725b99b2bf3ab3",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "ستار نت كاريوكي/نايل انجليزى.SERVICE",
+   "title": "نايل انجليزى",
+   "group": "ستار نت كاريوكي",
+   "kind": "file",
+   "size": 831520,
+   "sha256": "e7d9c7518cd2e3323acf2c24da90cf3251bd1c51c243d1f4f2c3ce31976e2bdc",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "ستار نت كاريوكي/نايل عربى.SERVICE",
+   "title": "نايل عربى",
+   "group": "ستار نت كاريوكي",
+   "kind": "file",
+   "size": 831520,
+   "sha256": "9a363d7ac755aa4c9a34c3f8f606e3ec705a8a2d8e60b4695b27ddb5ffad9b37",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "صن بلص داكي/صن بلص داكى متحرك انجليزى.bin",
+   "title": "صن بلص داكى متحرك انجليزى",
+   "group": "صن بلص داكي",
+   "kind": "file",
+   "size": 500664,
+   "sha256": "bf477b88e4903971ecc139de2f389a41a76763d6f6a37d643edc76cbd48e6b0a",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "صن بلص داكي/صن بلص داكى متحرك عربى.bin",
+   "title": "صن بلص داكى متحرك عربى",
+   "group": "صن بلص داكي",
+   "kind": "file",
+   "size": 483044,
+   "sha256": "dd88d555eba19f753337ead351b756badcf1fca44e21dac8c7dda55345b96658",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "صن بلص داكي/صن بلص داكى نايل انجليزى.bin",
+   "title": "صن بلص داكى نايل انجليزى",
+   "group": "صن بلص داكي",
+   "kind": "file",
+   "size": 87728,
+   "sha256": "f7e6bb6de6c3dd0f15d5a85a673580cc6debca712e1f85d0b329acd0b4008892",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "صن بلص داكي/صن بلص داكى نايل عربى.bin",
+   "title": "صن بلص داكى نايل عربى",
+   "group": "صن بلص داكي",
+   "kind": "file",
+   "size": 87432,
+   "sha256": "5099c2c177b38760a53d478949c8a02e91df7878f7c59a42b3c03a9c6ec2e302",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "صن بلص معكوس القطبية/نايل انجليزى معكوس القطبيه.bin",
+   "title": "نايل انجليزى معكوس القطبيه",
+   "group": "صن بلص معكوس القطبية",
+   "kind": "file",
+   "size": 88812,
+   "sha256": "ab2e3f25f53bf8345f44841bb0881c70796cfd0ff909ab61bd3a2d75e6fcdd24",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "صن بلص معكوس القطبية/نايل عربى معكوس القطبيه.bin",
+   "title": "نايل عربى معكوس القطبيه",
+   "group": "صن بلص معكوس القطبية",
+   "kind": "file",
+   "size": 90540,
+   "sha256": "8b2226e5dbf079d70c8b4ec8c30f9add2b70a6623bddb8b4f539f05971b0427d",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V1 و V2/افانيلا نايل انجليزى_HSP_V1.bin",
+   "title": "افانيلا نايل انجليزى HSP V1",
+   "group": "فانيلا HSP V1 و V2",
+   "kind": "file",
+   "size": 83556,
+   "sha256": "f0238919eeddf1d17531a61e545be4ffb9cdd4ecd34dee05aea97adbfbabf451",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V1 و V2/فانيلا متحرك انجليزى_HSP V1.bin",
+   "title": "فانيلا متحرك انجليزى HSP V1",
+   "group": "فانيلا HSP V1 و V2",
+   "kind": "file",
+   "size": 476764,
+   "sha256": "9aa82322a4bfd6ab56c3427934cb480a120650ee21b662fcd88451a00a0835b5",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V1 و V2/فانيلا متحرك انجليزى_HSP V2.bin",
+   "title": "فانيلا متحرك انجليزى HSP V2",
+   "group": "فانيلا HSP V1 و V2",
+   "kind": "file",
+   "size": 497044,
+   "sha256": "0fd788f8434c21ba79055dc63a073343c4dd8ef1333e6342e8d244af4f18d271",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V1 و V2/فانيلا متحرك عربى_HSP V1.bin",
+   "title": "فانيلا متحرك عربى HSP V1",
+   "group": "فانيلا HSP V1 و V2",
+   "kind": "file",
+   "size": 459988,
+   "sha256": "642fb06d48f88f9a31691c71639409a9f5223fd7032b23736215d77f9bd52f6f",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V1 و V2/فانيلا متحرك عربى_HSP V2.bin",
+   "title": "فانيلا متحرك عربى HSP V2",
+   "group": "فانيلا HSP V1 و V2",
+   "kind": "file",
+   "size": 479552,
+   "sha256": "e9b4fcfa3659330adb760ffd28255d247204b9d71d464f89dd76d0666de63f20",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V1 و V2/فانيلا نايل انجليزى_HSP V2.bin",
+   "title": "فانيلا نايل انجليزى HSP V2",
+   "group": "فانيلا HSP V1 و V2",
+   "kind": "file",
+   "size": 87136,
+   "sha256": "d7febeebccf760891830270f4cb6b701a83455d37effc25cf4db956ab8b8e085",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V1 و V2/فانيلا نايل عربى_HSP V1.bin",
+   "title": "فانيلا نايل عربى HSP V1",
+   "group": "فانيلا HSP V1 و V2",
+   "kind": "file",
+   "size": 83268,
+   "sha256": "50ea40aa5bb1a433e02e733634a4700710ec21928de13bbfe72c35f14e5f2e51",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V1 و V2/فانيلا نايل عربى_HSP V2.bin",
+   "title": "فانيلا نايل عربى HSP V2",
+   "group": "فانيلا HSP V1 و V2",
+   "kind": "file",
+   "size": 86832,
+   "sha256": "5415029e0816f2c75ada16dcd48accf5dd7a0f5c0ae7b9251114e1c27194b6c3",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V3 2517/HSP_V3_EG متحرك انجليزى.bin",
+   "title": "HSP V3 EG متحرك انجليزى",
+   "group": "فانيلا HSP V3 2517",
+   "kind": "file",
+   "size": 500664,
+   "sha256": "07d41d9cf124bc3a21ddeab28527aa978f1119109d697d1a9e8b2a19ccc3c582",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V3 2517/HSP_V3_EG متحرك عربى.bin",
+   "title": "HSP V3 EG متحرك عربى",
+   "group": "فانيلا HSP V3 2517",
+   "kind": "file",
+   "size": 483044,
+   "sha256": "b8f9de7097e7dec6778178245c8f67957e549ff22786f721d6582deeb080ef3c",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V3 2517/HSP_V3_EG نايل انجليزى.bin",
+   "title": "HSP V3 EG نايل انجليزى",
+   "group": "فانيلا HSP V3 2517",
+   "kind": "file",
+   "size": 87728,
+   "sha256": "f813e1686587d71c4864c298a8bbbf3ed4460dcafeda9a9c8ce90c73b5164b95",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V3 2517/HSP_V3_EG نايل عربى.bin",
+   "title": "HSP V3 EG نايل عربى",
+   "group": "فانيلا HSP V3 2517",
+   "kind": "file",
+   "size": 87432,
+   "sha256": "bed2d6b19446e11b76e1b35fbd2c8c38517ac6b75af73fbe346d7d6c234c254c",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V3 2517/HSP_V3_JD متحرك  انجليزى.bin",
+   "title": "HSP V3 JD متحرك انجليزى",
+   "group": "فانيلا HSP V3 2517",
+   "kind": "file",
+   "size": 500664,
+   "sha256": "07d41d9cf124bc3a21ddeab28527aa978f1119109d697d1a9e8b2a19ccc3c582",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V3 2517/HSP_V3_JD متحرك عربى.bin",
+   "title": "HSP V3 JD متحرك عربى",
+   "group": "فانيلا HSP V3 2517",
+   "kind": "file",
+   "size": 483044,
+   "sha256": "b8f9de7097e7dec6778178245c8f67957e549ff22786f721d6582deeb080ef3c",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V3 2517/HSP_V3_JD نايل انجليزى.bin",
+   "title": "HSP V3 JD نايل انجليزى",
+   "group": "فانيلا HSP V3 2517",
+   "kind": "file",
+   "size": 87728,
+   "sha256": "f813e1686587d71c4864c298a8bbbf3ed4460dcafeda9a9c8ce90c73b5164b95",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا HSP V3 2517/HSP_V3_JD نايل عربى.bin",
+   "title": "HSP V3 JD نايل عربى",
+   "group": "فانيلا HSP V3 2517",
+   "kind": "file",
+   "size": 87432,
+   "sha256": "bed2d6b19446e11b76e1b35fbd2c8c38517ac6b75af73fbe346d7d6c234c254c",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا كومبو 16M/16Mمتحرك انجليزى_Combo-Multstream.bin",
+   "title": "16Mمتحرك انجليزى Combo-Multstream",
+   "group": "فانيلا كومبو 16M",
+   "kind": "file",
+   "size": 493760,
+   "sha256": "38267cb0138b98e20c651ba2a9e6c90b6fa6a6ed5f898b52c3571573861f38ac",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا كومبو 16M/16Mمتحرك عربى_Combo-Multstream.bin",
+   "title": "16Mمتحرك عربى Combo-Multstream",
+   "group": "فانيلا كومبو 16M",
+   "kind": "file",
+   "size": 493716,
+   "sha256": "f6484b4afd4e75ebd94cee97e6d401fee8aa3b39f2b5707461d7d329e2578930",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا كومبو 16M/16Mنايل انجليزى_Combo-Multstream.bin",
+   "title": "16Mنايل انجليزى Combo-Multstream",
+   "group": "فانيلا كومبو 16M",
+   "kind": "file",
+   "size": 105728,
+   "sha256": "4f1d1af7e984d5b0b4b18da662a4d259cd4c38a7d204f2d64319c2f2504d3910",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا كومبو 16M/16Mنايل عربى_Combo-Multstream.bin",
+   "title": "16Mنايل عربى Combo-Multstream",
+   "group": "فانيلا كومبو 16M",
+   "kind": "file",
+   "size": 105352,
+   "sha256": "36f4af7cfcf783a7b689153dafad942b39813f28ad0ab5169f5a34d2df5a8c17",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا كومبو HSP07L/متحرك انجليزى_COMBO_Vanilla_HSP07L.bin",
+   "title": "متحرك انجليزى COMBO Vanilla HSP07L",
+   "group": "فانيلا كومبو HSP07L",
+   "kind": "file",
+   "size": 493692,
+   "sha256": "6feb53361a9c58785d08164f64ff9f51b136fecee21b4599e0c33378bf1bcfaa",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا كومبو HSP07L/متحرك عربىCOMBO_Vanilla_HSP07L.bin",
+   "title": "متحرك عربىCOMBO Vanilla HSP07L",
+   "group": "فانيلا كومبو HSP07L",
+   "kind": "file",
+   "size": 493648,
+   "sha256": "965900042f3e402a5107f58efd1b7ee1e9473d1b075a2e56745b61c5c5ed97cc",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا كومبو HSP07L/نايل انجليزىCOMBO_Vanilla_HSP07L.bin",
+   "title": "نايل انجليزىCOMBO Vanilla HSP07L",
+   "group": "فانيلا كومبو HSP07L",
+   "kind": "file",
+   "size": 105660,
+   "sha256": "f4ab4154ea44c6913e2c0568d979745d09d069abc78c46145ecd88bc07ce63c9",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "فانيلا كومبو HSP07L/نايل عربىCOMBO_Vanilla_HSP07L.bin",
+   "title": "نايل عربىCOMBO Vanilla HSP07L",
+   "group": "فانيلا كومبو HSP07L",
+   "kind": "file",
+   "size": 105284,
+   "sha256": "f700884fc147d93cb3b4758f45271116cd82488ee997fabe156c4f30423587f3",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كومبو 4M/متحرك انجليزى_Combo-4M.bin",
+   "title": "متحرك انجليزى Combo-4M",
+   "group": "كومبو 4M",
+   "kind": "file",
+   "size": 491624,
+   "sha256": "a0b3f7600fceff54d4ccfd44e530c3470e8ff76887652caffd0d4f88bf4b61c7",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كومبو 4M/متحرك عربى_Combo-4M.bin",
+   "title": "متحرك عربى Combo-4M",
+   "group": "كومبو 4M",
+   "kind": "file",
+   "size": 491116,
+   "sha256": "2b30ce7ea374e8fc4c0a38247d02deb614067d0f39b290ba81ebdea784c15ad0",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كومبو 4M/نايل انجليزى_COMBO_4MB.bin",
+   "title": "نايل انجليزى COMBO 4MB",
+   "group": "كومبو 4M",
+   "kind": "file",
+   "size": 105180,
+   "sha256": "0463a3dc692d5667b6ed2e700f0bfbe2bcbecbf103e46a520134c2e3fe8c6ece",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كومبو 4M/نايل عربى_Combo4M.bin",
+   "title": "نايل عربى Combo4M",
+   "group": "كومبو 4M",
+   "kind": "file",
+   "size": 104852,
+   "sha256": "6434fef523b8b73b24458467dd21cdf08287b7a368c582a870703d3278d2e284",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كومبو 8M/متحرك انجليزى_Combo-8M.bin",
+   "title": "متحرك انجليزى Combo-8M",
+   "group": "كومبو 8M",
+   "kind": "file",
+   "size": 442760,
+   "sha256": "0a44cb9015f9241bc7753f3f542c195e1b89ee32462c0d832bea9ef3b33b9627",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كومبو 8M/متحرك عربى_Combo-8M.bin",
+   "title": "متحرك عربى Combo-8M",
+   "group": "كومبو 8M",
+   "kind": "file",
+   "size": 441584,
+   "sha256": "afe2ba92e72abd266ead1e9de5234e08e9e4dcf8d624a4fe343fee32e082d4ef",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كومبو 8M/نايل انجليزى_Combo-8M.bin",
+   "title": "نايل انجليزى Combo-8M",
+   "group": "كومبو 8M",
+   "kind": "file",
+   "size": 93820,
+   "sha256": "4afd299a81f1e01e923b7b021722a9bf80e4fa745e33f776e11cf1f5936f2068",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كومبو 8M/نايل عربى_Combo-8M.bin",
+   "title": "نايل عربى Combo-8M",
+   "group": "كومبو 8M",
+   "kind": "file",
+   "size": 93596,
+   "sha256": "b9b37cf292193e9330025fee3447644cd2a1db1ee6fdeb41b7c36dd45efe28ce",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كيوماكس وسالك (أعلى من 211)/متحرك انجليزى/GX6605_HD_DatabaseV66.05_1.sdx",
+   "title": "متحرك انجليزى",
+   "group": "كيوماكس وسالك (أعلى من 211)",
+   "kind": "file",
+   "size": 125003,
+   "sha256": "4283cfbc27cd2e58424802733bf99c00b4e7a57aa508bce4bf16b321675277de",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كيوماكس وسالك (أعلى من 211)/متحرك عربى/GX6605_HD_DatabaseV66.05_1.sdx",
+   "title": "متحرك عربى",
+   "group": "كيوماكس وسالك (أعلى من 211)",
+   "kind": "file",
+   "size": 116349,
+   "sha256": "be1c04e0d5460fe6ca54c16849fdbb9a926985f09035042ad66c5775536e91d3",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كيوماكس وسالك (أعلى من 211)/نايل انجليزى/GX6605_HD_DatabaseV66.05_1.sdx",
+   "title": "نايل انجليزى",
+   "group": "كيوماكس وسالك (أعلى من 211)",
+   "kind": "file",
+   "size": 24854,
+   "sha256": "bec42b8388a17e101b55bec2bd76827055a0a25641594f81acead5da14901e50",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "كيوماكس وسالك (أعلى من 211)/نايل عربى/GX6605_HD_DatabaseV66.05_1.sdx",
+   "title": "نايل عربى",
+   "group": "كيوماكس وسالك (أعلى من 211)",
+   "kind": "file",
+   "size": 25333,
+   "sha256": "27cac496e5752fbf9cfaf1cc0d0fb9dbc69138224478153fbef048104a730464",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 1/متحرك انجليزى_Multstream1.bin",
+   "title": "متحرك انجليزى Multstream1",
+   "group": "مالتي ستريم 1",
+   "kind": "file",
+   "size": 520944,
+   "sha256": "a45f90fbecaf442a0e98a257578b820a0ae13a1c86454b829bd239862b75f606",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 1/متحرك عربى_Multstream 1.bin.bin",
+   "title": "متحرك عربى Multstream 1",
+   "group": "مالتي ستريم 1",
+   "kind": "file",
+   "size": 502608,
+   "sha256": "29f0489802ab23fa042b4fb518c6357b86369855b022dad60bbb12a157a76408",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 1/نايل انجليزى_Multstream 1.bin.bin",
+   "title": "نايل انجليزى Multstream 1",
+   "group": "مالتي ستريم 1",
+   "kind": "file",
+   "size": 91308,
+   "sha256": "46df5546c1ca5b6eaa11f7a7b24a44111970dfa3309120cbd1bf07d3885e2a7a",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 1/نايل عربى_Multstream 1.bin.bin",
+   "title": "نايل عربى Multstream 1",
+   "group": "مالتي ستريم 1",
+   "kind": "file",
+   "size": 90996,
+   "sha256": "388a405288b52ed57c21696c41383eee7c02382e901fedaed308bb4296b765cb",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 2/2517+2517D متحرك انجليزى.bin",
+   "title": "2517+2517D متحرك انجليزى",
+   "group": "مالتي ستريم 2",
+   "kind": "file",
+   "size": 541224,
+   "sha256": "d718fa22091d4d778b40a3f00079d3159f468a2f11f4f2fcef8813042f8d7c7e",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 2/2517+2517D متحرك عربى.bin",
+   "title": "2517+2517D متحرك عربى",
+   "group": "مالتي ستريم 2",
+   "kind": "file",
+   "size": 522172,
+   "sha256": "e16709b049553761fda7f508bed8f4d335c85e58e68de8f4c5221388d575d1bf",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 2/2517+2517D نايل انجليزى.bin",
+   "title": "2517+2517D نايل انجليزى",
+   "group": "مالتي ستريم 2",
+   "kind": "file",
+   "size": 94888,
+   "sha256": "3cb2b969f62fba77d1ddd16c798aee66829468389496c731299d559f2e1b1833",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 2/2517+2517D نايل عربى.bin",
+   "title": "2517+2517D نايل عربى",
+   "group": "مالتي ستريم 2",
+   "kind": "file",
+   "size": 94560,
+   "sha256": "36134cc53ac3218457f2b9414a34a3d2043a5afe28a4b06d684b89a63aac99d0",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 3/متحرك انجليزى_Multstream 3.bin.bin",
+   "title": "متحرك انجليزى Multstream 3",
+   "group": "مالتي ستريم 3",
+   "kind": "file",
+   "size": 561504,
+   "sha256": "3474d0f7f1ae0cb3acf504115e90bf9e5a8a3f8dadf899b7e94dbe6bc8b71ce0",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 3/متحرك عربى_Multstream 3.bin.bin",
+   "title": "متحرك عربى Multstream 3",
+   "group": "مالتي ستريم 3",
+   "kind": "file",
+   "size": 541736,
+   "sha256": "e98d825fb4f59c194ae99300d288caf867bfad97ec9e963915fea87f5338ae1d",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 3/نايل انجليزى_Multstream 3.bin.bin",
+   "title": "نايل انجليزى Multstream 3",
+   "group": "مالتي ستريم 3",
+   "kind": "file",
+   "size": 98468,
+   "sha256": "57e2835aae14a101c1b9ce8d1bace24b4e1150b805dc1057d8821a2373692861",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 3/نايل عربى_Multstream 3.bin.bin",
+   "title": "نايل عربى Multstream 3",
+   "group": "مالتي ستريم 3",
+   "kind": "file",
+   "size": 98124,
+   "sha256": "83dfd9be4bd05596663f3220f59f0ffb93371aea3826c19070bf1840720c87df",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 4/متحرك انجليزى_Multistream 4.bin",
+   "title": "متحرك انجليزى Multistream 4",
+   "group": "مالتي ستريم 4",
+   "kind": "file",
+   "size": 642624,
+   "sha256": "d8b000d53ad474a7ceecad90f674b9bf1830a8739bb98d531a5344b52bd2e51d",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 4/متحرك عربى_Multistream 4.bin",
+   "title": "متحرك عربى Multistream 4",
+   "group": "مالتي ستريم 4",
+   "kind": "file",
+   "size": 619992,
+   "sha256": "1c58223af3edaff834295a6daadf6154d8324a16e6518d11f93f235ff9e49bdc",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 4/نايل انجليزى__Multistream 4.bin",
+   "title": "نايل انجليزى Multistream 4",
+   "group": "مالتي ستريم 4",
+   "kind": "file",
+   "size": 112788,
+   "sha256": "95dbf91937f193fea8e3907d953ed8584b11eb49674a1ea1c918f929505653ae",
+   "updated": "2026-12-04"
+  },
+  {
+   "path": "مالتي ستريم 4/نايل عربى__Multistream 4.bin",
+   "title": "نايل عربى Multistream 4",
+   "group": "مالتي ستريم 4",
+   "kind": "file",
+   "size": 112380,
+   "sha256": "ad3e7a4c73517c1be2a4362596fc87cdaf82e687d9726153207fde43669c739f",
+   "updated": "2026-12-04"
+  }
+ ]
+}

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/arabize/arabizer.dart';
+import '../core/arabize/online_name_lookup.dart';
 import '../core/data/app_data_service.dart';
 import '../core/models/receiver_database.dart';
 import '../core/satellites/satellite_groups.dart';
@@ -38,6 +39,10 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
   final Set<String> _selectedGroups = {};
   bool _includeRadio = true;
   bool _transliterate = true;
+  bool _online = true;
+
+  /// (done, total) while names are looked up online.
+  (int, int)? _searching;
 
   ArabizeReport? _report;
   final Set<ArabizeProposal> _chosen = {};
@@ -78,7 +83,7 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
     ];
   }
 
-  void _preview() {
+  Future<void> _preview() async {
     final dict = _dict;
     if (dict == null) return;
     if (!_allSatellites && _selectedGroups.isEmpty) {
@@ -86,18 +91,41 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
       return;
     }
     AppSettings.setMaxNameLength(_maxLen);
-    final report = Arabizer(dict).propose(
-      db: widget.db,
-      maxLength: _maxLen,
-      satelliteIds: _allSatellites
-          ? null
-          : {
-              for (final g in widget.grouping.groups)
-                if (_selectedGroups.contains(g.key)) ...g.satelliteIds,
-            },
-      includeRadio: _includeRadio,
-      transliterateUnknown: _transliterate,
-    );
+    final arabizer = Arabizer(dict);
+    ArabizeReport run(Map<String, String> online) => arabizer.propose(
+          db: widget.db,
+          maxLength: _maxLen,
+          satelliteIds: _allSatellites
+              ? null
+              : {
+                  for (final g in widget.grouping.groups)
+                    if (_selectedGroups.contains(g.key)) ...g.satelliteIds,
+                },
+          includeRadio: _includeRadio,
+          transliterateUnknown: _transliterate,
+          onlineNames: online,
+        );
+    var report = run(const {});
+    if (_online) {
+      // Names the dictionary does not know: look for their official Arabic name.
+      final unknown = arabizer.namesToLookUp([
+        ...report.proposals.where((p) => p.source != ArabizeSource.dictionary).map((p) => p.channel),
+        ...report.notFound,
+      ]).toList();
+      if (unknown.isNotEmpty) {
+        setState(() => _searching = (0, unknown.length));
+        final found = await OnlineNameLookup().lookup(
+          unknown,
+          onProgress: (done, total) {
+            if (mounted) setState(() => _searching = (done, total));
+          },
+        );
+        if (!mounted) return;
+        setState(() => _searching = null);
+        if (found.isNotEmpty) report = run(found);
+      }
+    }
+    if (!mounted) return;
     setState(() {
       _report = report;
       _chosen
@@ -136,11 +164,13 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
             : SafeArea(
                 minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: report == null
-                    ? FilledButton.icon(
-                        onPressed: _preview,
-                        icon: const Icon(Icons.auto_awesome),
-                        label: const Text('اعرض الأسماء المقترحة'),
-                      )
+                    ? _searching != null
+                        ? _SearchProgress(done: _searching!.$1, total: _searching!.$2)
+                        : FilledButton.icon(
+                            onPressed: _preview,
+                            icon: const Icon(Icons.auto_awesome),
+                            label: const Text('اعرض الأسماء المقترحة'),
+                          )
                     : FilledButton.icon(
                         onPressed: _chosen.isEmpty ? null : _apply,
                         icon: const Icon(Icons.check_circle),
@@ -224,8 +254,18 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
         ),
         SwitchListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          title: const Text('دوّر على الاسم الرسمي على الإنترنت', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('للقنوات اللي مش في القاموس: بندوّر على اسمها العربي الرسمي (ويكي بيانات)'),
+          value: _online,
+          onChanged: (v) => setState(() => _online = v),
+        ),
+        SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
           title: const Text('عرّب كل القنوات', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: const Text('القنوات اللي مش في القاموس تتكتب بحروف عربي بالنطق (هتتعلّم «تقريبي» عشان تراجعها)'),
+          subtitle: const Text(
+            'اللي مالهاش اسم معروف: تتترجم بالمعنى (Nile Sport ← النيل الرياضية)، '
+            'ولو مفيش معنى تتكتب بالنطق (Koky ← كوكي)',
+          ),
           value: _transliterate,
           onChanged: (v) => setState(() => _transliterate = v),
         ),
@@ -325,7 +365,9 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
             ),
             subtitle: Text(
               'شيل علامة الصح من أي اسم مش عاجبك'
-              '${approximate.isNotEmpty ? ' • ${approximate.length} تقريبي' : ''}'
+              '${_count(report, ArabizeSource.online, 'من الإنترنت')}'
+              '${_count(report, ArabizeSource.meaning, 'مترجم بالمعنى')}'
+              '${_count(report, ArabizeSource.sound, 'بالنطق')}'
               '${report.notFound.isNotEmpty ? ' • ${report.notFound.length} ماتعرّبتش' : ''}',
             ),
           ),
@@ -360,9 +402,9 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
                         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                       ),
                     ),
-                    if (p.approximate) ...[
+                    if (p.source != ArabizeSource.dictionary) ...[
                       const SizedBox(width: 6),
-                      const _Badge('تقريبي'),
+                      _SourceBadge(p.source),
                     ],
                   ],
                 ),
@@ -425,23 +467,59 @@ class _SampleRow extends StatelessWidget {
   }
 }
 
-class _Badge extends StatelessWidget {
-  final String text;
+String _count(ArabizeReport r, ArabizeSource source, String label) {
+  final n = r.proposals.where((p) => p.source == source).length;
+  return n == 0 ? '' : ' • $n $label';
+}
 
-  const _Badge(this.text);
+class _SourceBadge extends StatelessWidget {
+  final ArabizeSource source;
+
+  const _SourceBadge(this.source);
 
   @override
   Widget build(BuildContext context) {
+    final (text, color) = switch (source) {
+      ArabizeSource.dictionary => ('', AppTheme.green),
+      ArabizeSource.online => ('من الإنترنت', AppTheme.cyan),
+      ArabizeSource.meaning => ('مترجم', AppTheme.violet),
+      ArabizeSource.sound => ('نطق', AppTheme.amber),
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: AppTheme.amber.withValues(alpha: .18),
+        color: color.withValues(alpha: .18),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(
-        text,
-        style: const TextStyle(color: AppTheme.amber, fontSize: 11, fontWeight: FontWeight.w800),
-      ),
+      child: Text(text, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800)),
+    );
+  }
+}
+
+class _SearchProgress extends StatelessWidget {
+  final int done;
+  final int total;
+
+  const _SearchProgress({required this.done, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'بندوّر على الأسماء الرسمية على الإنترنت... $done من $total',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(
+          value: total == 0 ? null : done / total,
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ],
     );
   }
 }

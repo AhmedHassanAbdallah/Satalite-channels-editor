@@ -107,6 +107,22 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 68,
+        elevation: 0,
+        backgroundColor: isDark ? const Color(0xFF15122A) : Colors.white,
+        indicatorColor: scheme.primary.withValues(alpha: isDark ? 0.28 : 0.14),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => TextStyle(
+            fontFamily: 'Tajawal',
+            fontSize: 12.5,
+            fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
+          ),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
     );
   }
 }

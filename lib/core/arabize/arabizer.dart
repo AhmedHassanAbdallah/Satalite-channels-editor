@@ -94,22 +94,38 @@ class ChannelNameDictionary {
   }
 }
 
+/// Where an Arabic name came from, best first.
+enum ArabizeSource {
+  /// The app's dictionary of real channel names (refreshed from the internet).
+  dictionary,
+
+  /// The channel's official Arabic name found online (Wikidata).
+  online,
+
+  /// Translated word by word with the meaning ("Nile Sport" -> "النيل الرياضية").
+  meaning,
+
+  /// Spelled as it sounds ("Koky" -> "كوكي").
+  sound,
+}
+
 class ArabizeProposal {
   final Channel channel;
   final String oldName;
   final String newName;
   final String? satelliteName;
-
-  /// Spelled out letter by letter (not in the dictionary): worth a look.
-  final bool approximate;
+  final ArabizeSource source;
 
   const ArabizeProposal({
     required this.channel,
     required this.oldName,
     required this.newName,
     this.satelliteName,
-    this.approximate = false,
+    this.source = ArabizeSource.dictionary,
   });
+
+  /// Not a real channel name: worth a look before applying.
+  bool get approximate => source == ArabizeSource.meaning || source == ArabizeSource.sound;
 }
 
 class ArabizeReport {
@@ -151,14 +167,16 @@ class Arabizer {
   ///
   /// [satelliteIds] null = every satellite; otherwise only channels on these
   /// satellites ([unknownSatelliteId] selects channels without one).
-  /// [transliterateUnknown]: names missing from the dictionary get an
-  /// approximate Arabic spelling (flagged [ArabizeProposal.approximate]).
+  /// Order for each name: the dictionary, then [onlineNames] (official
+  /// names found online, by [ChannelNameDictionary.latinKey]), then — with
+  /// [transliterateUnknown] — a translation by meaning, then by sound.
   ArabizeReport propose({
     required ReceiverDatabase db,
     required int maxLength,
     Set<int>? satelliteIds,
     bool includeRadio = true,
     bool transliterateUnknown = false,
+    Map<String, String> onlineNames = const {},
   }) {
     final proposals = <ArabizeProposal>[];
     final notFound = <Channel>[];
@@ -171,10 +189,15 @@ class Arabizer {
         continue;
       }
       var newName = arabicNameFor(ch.name, maxLength);
-      var approximate = false;
+      var source = ArabizeSource.dictionary;
+      if (newName == null && onlineNames.isNotEmpty) {
+        newName = onlineNameFor(ch.name, maxLength, onlineNames);
+        source = ArabizeSource.online;
+      }
       if (newName == null && transliterateUnknown) {
-        newName = approximateNameFor(ch.name, maxLength);
-        approximate = newName != null;
+        final t = _approximate(ch.name, maxLength);
+        newName = t?.$1;
+        source = t?.$2 ?? source;
       }
       if (newName == null) {
         if (!containsArabic(ch.name)) notFound.add(ch);
@@ -189,7 +212,7 @@ class Arabizer {
         oldName: ch.name,
         newName: newName,
         satelliteName: sat?.name,
-        approximate: approximate,
+        source: source,
       ));
     }
     return ArabizeReport(
@@ -236,10 +259,36 @@ class Arabizer {
 
   /// Approximate Arabic spelling of a Latin name (quality tag kept when it
   /// fits), or null for Arabic names and names without letters.
-  String? approximateNameFor(String name, int maxLength) {
+  String? approximateNameFor(String name, int maxLength) => _approximate(name, maxLength)?.$1;
+
+  (String, ArabizeSource)? _approximate(String name, int maxLength) {
     final (core, quality) = _splitQuality(name);
-    final ar = const Transliterator().transliterate(core);
-    if (ar == null) return null;
+    final t = const Transliterator().translate(core);
+    if (t == null) return null;
+    return (
+      _withTag(t.text, quality, maxLength),
+      t.meaningful ? ArabizeSource.meaning : ArabizeSource.sound,
+    );
+  }
+
+  /// Latin names (quality tags removed) that need an online lookup: not in
+  /// the dictionary and not Arabic already.
+  Iterable<String> namesToLookUp(Iterable<Channel> channels) sync* {
+    for (final ch in channels) {
+      if (containsArabic(ch.name) || arabicNameFor(ch.name, 64) != null) continue;
+      final (core, _) = _splitQuality(ch.name);
+      if (RegExp('[A-Za-z]').hasMatch(core)) yield core;
+    }
+  }
+
+  /// Official name found online for [name], with its quality tag if it fits.
+  String? onlineNameFor(String name, int maxLength, Map<String, String> onlineNames) {
+    final (core, quality) = _splitQuality(name);
+    final ar = onlineNames[ChannelNameDictionary.latinKey(core)];
+    return ar == null ? null : _withTag(ar, quality, maxLength);
+  }
+
+  static String _withTag(String ar, String quality, int maxLength) {
     final withTag = quality.isEmpty ? ar : '$ar $quality';
     return shortenName(withTag.length <= maxLength ? withTag : ar, maxLength);
   }

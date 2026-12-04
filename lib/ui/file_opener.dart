@@ -1,0 +1,219 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/library/file_library.dart';
+import '../core/models/receiver_database.dart';
+import '../plugins/registry.dart';
+import 'channel_editor_screen.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Bumped whenever "My files" changes, so open screens reload their lists.
+final ValueNotifier<int> libraryRevision = ValueNotifier(0);
+
+void notifyLibraryChanged() => libraryRevision.value++;
+
+/// Formats whose layout was not checked on real files yet.
+const Set<String> experimentalFormats = {'lg_tll', 'samsung_zip'};
+
+/// Lets the user pick a file; returns its name and bytes.
+Future<(String, Uint8List)?> pickChannelFile(BuildContext context) async {
+  final file = await FilePicker.pickFile();
+  if (file == null) return null;
+  try {
+    return (file.name, await file.readAsBytes());
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, 'تعذر قراءة الملف: $e');
+    return null;
+  }
+}
+
+/// Opens the share sheet for [bytes] under [name] (save to the phone, a USB
+/// stick through a file manager, Drive, WhatsApp...).
+Future<void> shareFileBytes(BuildContext context, String name, Uint8List bytes) async {
+  try {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/export');
+    await dir.create(recursive: true);
+    final f = File('${dir.path}/${name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}');
+    await f.writeAsBytes(bytes, flush: true);
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+  } catch (err) {
+    if (context.mounted) showAppSnack(context, 'مش قادرين نشارك الملف: $err');
+  }
+}
+
+/// Parses [bytes] and opens the editor. A copy is kept in "My files" when
+/// [saveKind] is given. Files the app cannot edit get an explanation and can
+/// still be shared or saved as they are.
+Future<void> openChannelBytes(
+  BuildContext context,
+  String name,
+  Uint8List bytes, {
+  String? saveKind = 'opened',
+}) async {
+  final plugin = pluginForBytes(bytes);
+  ReceiverDatabase? db;
+  Object? error;
+  if (plugin != null) {
+    try {
+      db = plugin.parse(bytes, fileName: name);
+    } catch (e) {
+      error = e;
+    }
+  }
+  if (plugin == null || db == null) {
+    if (context.mounted) {
+      await showFileReport(
+        context,
+        name,
+        inspectFile(bytes),
+        error: error,
+        onShare: () => shareFileBytes(context, name, bytes),
+      );
+    }
+    return;
+  }
+  if (saveKind != null) {
+    try {
+      await FileLibrary.instance.save(
+        name,
+        bytes,
+        formatLabel: db.formatLabel,
+        tv: db.tvChannels.length,
+        radio: db.radioChannels.length,
+        kind: saveKind,
+      );
+      notifyLibraryChanged();
+    } catch (_) {
+      // Keeping a copy is a convenience; editing works without it.
+    }
+  }
+  if (!context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => ChannelEditorScreen(plugin: plugin, db: db!),
+  ));
+}
+
+/// Pick + open in one step.
+Future<void> pickAndOpen(BuildContext context) async {
+  final picked = await pickChannelFile(context);
+  if (picked == null || !context.mounted) return;
+  await openChannelBytes(context, picked.$1, picked.$2);
+}
+
+/// Pick a file and only say what it is.
+Future<void> pickAndInspect(BuildContext context) async {
+  final picked = await pickChannelFile(context);
+  if (picked == null || !context.mounted) return;
+  final report = inspectFile(picked.$2);
+  await showFileReport(
+    context,
+    picked.$1,
+    report,
+    onOpen: report.supported ? () => openChannelBytes(context, picked.$1, picked.$2) : null,
+  );
+}
+
+/// Bottom sheet describing what a file is.
+Future<void> showFileReport(
+  BuildContext context,
+  String name,
+  FileReport report, {
+  Object? error,
+  VoidCallback? onOpen,
+  VoidCallback? onShare,
+}) {
+  final color = report.supported ? AppTheme.green : AppTheme.amber;
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              alignment: Alignment.center,
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(gradient: AppTheme.toolGradient(color), shape: BoxShape.circle),
+              child: Icon(
+                report.supported ? Icons.verified_rounded : Icons.help_outline_rounded,
+                color: Colors.white,
+                size: 38,
+              ),
+            ),
+            Text(
+              report.supported ? 'ملف مدعوم ✓' : 'الملف ده مش هينفع يتفتح',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              name,
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.ltr,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Theme.of(ctx).hintColor),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(report.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    const SizedBox(height: 6),
+                    Text(report.detail, style: const TextStyle(height: 1.6)),
+                    if (error != null && report.supported) ...[
+                      const SizedBox(height: 6),
+                      Text('$error', style: const TextStyle(color: AppTheme.rose, fontSize: 12)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (onOpen != null) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  onOpen();
+                },
+                icon: const Icon(Icons.edit_note_rounded),
+                label: const Text('افتحه وعدّل'),
+              ),
+            ],
+            if (onShare != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                'التطبيق مش بيعدّل الملف ده، بس تقدر تحفظه زي ما هو وتحمّله على الرسيفر.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(ctx).hintColor, height: 1.5),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  onShare();
+                },
+                icon: const Icon(Icons.ios_share_rounded),
+                label: const Text('احفظه أو شاركه زي ما هو'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}

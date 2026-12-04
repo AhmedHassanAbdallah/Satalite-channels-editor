@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'ui/channel_editor_screen.dart';
+import 'core/library/daily_check.dart';
+import 'ui/app_shell.dart';
 import 'ui/theme.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  DailyCheck.start();
   runApp(const SatMasterEditorApp());
 }
 
@@ -26,7 +29,7 @@ class SatMasterEditorApp extends StatelessWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
-      home: const ChannelEditorScreen(),
+      home: const AppShell(),
     );
   }
 }

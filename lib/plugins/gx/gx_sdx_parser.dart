@@ -8,10 +8,20 @@ import '../../core/models/receiver_database.dart';
 /// - GX6605_HD_DatabaseV66.05 (chip=6605)
 /// - GX6605H_DatabaseV66.05 (H8/H9/H10 mini XR, chip=6605)
 /// - GX_HD_DatabaseV1.00 (H3/H4/H5/H6/H7/Salik, chip=100)
+///
+/// The two chips pack the same fields differently (checked on four pairs of
+/// the same lists saved by both chips: every transponder matches):
+/// - transponder flags: provider count `(flags >> 2) & 7` (6605) or
+///   `flags & 7` (100); polarity bit `0x20` or `0x08`; satellite index
+///   `(flags >> 12) | (idField & 0x0F) << 4` or `flags >> 10`; transponder id
+///   `idField >> 4` or `idField >> 2`.
+/// - channels: 35-byte header (6605) or 36-byte header (100); chip 100 adds 4
+///   bytes after the tracks when bit `0x40` of header byte `0x17` is set.
+typedef _GxChannels = (List<Channel>, List<Channel>, int);
+
 class GxSdxParser implements ReceiverFormatPlugin {
   static const int _headerSize = 64;
   static const int _satRecordSize = 28;
-  static const int _radioVpidMarker = 0x1FFF;
 
   @override
   String get formatId => 'gx_cdx_sdx';
@@ -23,7 +33,8 @@ class GxSdxParser implements ReceiverFormatPlugin {
   @override
   int get maxNameChars => 30;
 
-  /// Satellite name: bytes 1..15 of the 28-byte record, kept Latin.
+  /// Satellite name: bytes 1..15 of the 28-byte record (0..14 on chip 100),
+  /// kept Latin.
   static const int _satNameStart = 1;
   static const int _satNameField = 15;
 
@@ -37,10 +48,10 @@ class GxSdxParser implements ReceiverFormatPlugin {
   bool canParse(Uint8List bytes) {
     if (bytes.length <= _headerSize + 2) return false;
     final hasCdx = bytes[0] == 0x43 && bytes[1] == 0x44 && bytes[2] == 0x58 && bytes[3] == 0x00;
-    final bd = ByteData.sublistView(bytes);
-    final chipId = bd.getUint16(0x36, Endian.little);
+    // Chipset 6605 or 100 in the analysed files; other GX builds with the same
+    // container are accepted too (parse() checks every record marker).
     final hasZlib = bytes[_headerSize] == 0x78;
-    return hasCdx && (chipId == 6605 || chipId == 100) && hasZlib;
+    return hasCdx && hasZlib;
   }
 
   @override
@@ -52,6 +63,7 @@ class GxSdxParser implements ReceiverFormatPlugin {
     final tvCount = hbd.getUint16(0x24, Endian.little);
     final radioCount = hbd.getUint16(0x26, Endian.little);
     final chipId = hbd.getUint16(0x36, Endian.little);
+    final chip100 = chipId == 100;
 
     final decompressed = Uint8List.fromList(zlib.decode(bytes.sublist(_headerSize)));
     final bd = ByteData.sublistView(decompressed);
@@ -79,25 +91,31 @@ class GxSdxParser implements ReceiverFormatPlugin {
       final flags = bd.getUint16(offset + 8, Endian.little);
       final idField = bd.getUint16(offset + 10, Endian.little);
 
-      final provCount = (flags >> 2) & 0x03;
+      // Provider names follow the record: one length in b2, or one nibble each
+      // (b2 low, b2 high, b3 low, b3 high) for 2..4 providers.
+      final provCount = chip100 ? flags & 0x07 : (flags >> 2) & 0x07;
+      if (provCount > 4) {
+        throw FormatException('خطأ في تردد GX #$i عند 0x${offset.toRadixString(16)}');
+      }
       int extraLen = 0;
       if (provCount == 1) {
         extraLen = _align4(b2);
-      } else if (provCount == 2) {
-        extraLen = _align4(b2 & 0x0F) + _align4((b2 >> 4) & 0x0F);
-      } else if (provCount == 3) {
-        extraLen = _align4(b2 & 0x0F) + _align4((b2 >> 4) & 0x0F) + _align4(b3 & 0x0F);
+      } else {
+        final lengths = [b2 & 0x0F, b2 >> 4, b3 & 0x0F, b3 >> 4];
+        for (var k = 0; k < provCount; k++) {
+          extraLen += _align4(lengths[k]);
+        }
       }
 
       final recLen = 12 + extraLen;
       final rawTp = Uint8List.fromList(decompressed.sublist(offset, offset + recLen));
       transponders.add(
         Transponder(
-          id: idField >> 4,
-          satId: idField & 0x0F,
+          id: chip100 ? idField >> 2 : idField >> 4,
+          satId: chip100 ? flags >> 10 : (flags >> 12) | ((idField & 0x0F) << 4),
           frequencyMhz: freq,
           symbolRate: sr,
-          polarity: (flags & 0x20) != 0 ? Polarity.vertical : Polarity.horizontal,
+          polarity: (flags & (chip100 ? 0x08 : 0x20)) != 0 ? Polarity.vertical : Polarity.horizontal,
           flags: flags,
           rawRecord: rawTp,
         ),
@@ -107,70 +125,24 @@ class GxSdxParser implements ReceiverFormatPlugin {
 
     _dropInvalidSatIds(transponders, satCount);
 
-    final tvChannels = <Channel>[];
-    final radioChannels = <Channel>[];
+    // The channel header is 35 bytes (6605 HD), 36 (chip 100) or 42 (6605H:
+    // H8/H9/H10 mini XR); the size is not stored, so the one under which
+    // every record lines up is used.
     final total = tvCount + radioCount;
-
-    for (int i = 0; i < total; i++) {
-      if (offset + 35 > decompressed.length || bd.getUint16(offset, Endian.little) != 0x5555) {
-        throw FormatException('خطأ في قناة GX #$i عند 0x${offset.toRadixString(16)}');
+    final tpIds = {for (final t in transponders) t.id};
+    _GxChannels? found;
+    FormatException? firstError;
+    for (final size in chip100 ? const [36] : const [35, 42]) {
+      try {
+        found = _readChannels(decompressed, offset, total, tvCount, size, chip100, tpIds);
+        break;
+      } on FormatException catch (e) {
+        firstError ??= e;
       }
-      final rawHeader35 = Uint8List.fromList(decompressed.sublist(offset, offset + 35));
-      final nameLen = decompressed[offset + 4];
-      final audioCount = decompressed[offset + 5];
-      final subCount = decompressed[offset + 6];
-      final vpid = bd.getUint16(offset + 8, Endian.little);
-      final pcrPid = bd.getUint16(offset + 10, Endian.little);
-      final sid = bd.getUint16(offset + 12, Endian.little);
-      final pmtPid = bd.getUint16(offset + 16, Endian.little);
-      final tpId = bd.getUint16(offset + 18, Endian.little);
-
-      final paddedNameLen = _align4(nameLen);
-      final nameStart = offset + 35;
-      final nameSlice = decompressed.sublist(nameStart, nameStart + nameLen);
-
-      int prefix = 0x06;
-      String name = '';
-      if (nameSlice.isNotEmpty) {
-        prefix = nameSlice[0];
-        if (prefix == 0x06) {
-          name = Windows1256Codec.decode(nameSlice.sublist(1));
-        } else if (prefix == 0x01 || prefix == 0x02 || prefix == 0x05) {
-          name = String.fromCharCodes(nameSlice.sublist(1).takeWhile((b) => b != 0));
-        } else {
-          name = Windows1256Codec.decode(nameSlice);
-        }
-      }
-
-      final tracksStart = nameStart + paddedNameLen;
-      final tracksLen = (audioCount + subCount) * 8;
-      final rawTracks = Uint8List.fromList(
-        decompressed.sublist(tracksStart, tracksStart + tracksLen),
-      );
-
-      final isRadio = vpid == _radioVpidMarker || i >= tvCount;
-      final ch = Channel(
-        originalIndex: i,
-        name: name.trimRight(),
-        vpid: vpid,
-        pcrPid: pcrPid,
-        sid: sid,
-        pmtPid: pmtPid,
-        tpId: tpId,
-        audioCount: audioCount,
-        subtitleCount: subCount,
-        isRadio: isRadio,
-        rawRecord: rawHeader35,
-        rawTracksPayload: rawTracks,
-        originalNamePrefix: prefix,
-      );
-      if (isRadio) {
-        radioChannels.add(ch);
-      } else {
-        tvChannels.add(ch);
-      }
-      offset = tracksStart + tracksLen;
     }
+    if (found == null) throw firstError!;
+    final (tvChannels, radioChannels, end) = found;
+    offset = end;
 
     return ReceiverDatabase(
       formatId: formatId,
@@ -182,6 +154,9 @@ class GxSdxParser implements ReceiverFormatPlugin {
       tvChannels: tvChannels,
       radioChannels: radioChannels,
       rawTailSection: Uint8List.fromList(decompressed.sublist(offset)),
+      // Unchanged files are written back as they were (another zlib would
+      // compress the same records to different bytes).
+      formatMeta: {'original': bytes, 'payload': decompressed},
     );
   }
 
@@ -196,17 +171,37 @@ class GxSdxParser implements ReceiverFormatPlugin {
     }
     for (final ch in [...db.tvChannels, ...db.radioChannels]) {
       final hdr = Uint8List.fromList(ch.rawRecord);
-      final encodedName = _encodeName(ch.name, ch.originalNamePrefix);
-      hdr[4] = encodedName.length;
-      payload.add(hdr);
-      payload.add(encodedName);
-      final pad = _align4(encodedName.length) - encodedName.length;
-      if (pad > 0) payload.add(Uint8List(pad));
+      // An unedited name keeps its exact bytes, padding included (some names
+      // end in spaces that the shown name drops, and some pads are not zero).
+      final original = ch.rawNameBytes;
+      final originalLen = ch.rawRecord[4];
+      if (original != null &&
+          original.length == _align4(originalLen) &&
+          ch.name == _decodeName(Uint8List.sublistView(original, 0, originalLen))) {
+        payload.add(hdr);
+        payload.add(original);
+      } else {
+        final encodedName = _encodeName(ch.name, ch.originalNamePrefix);
+        hdr[4] = encodedName.length;
+        payload.add(hdr);
+        payload.add(encodedName);
+        final pad = _align4(encodedName.length) - encodedName.length;
+        if (pad > 0) payload.add(Uint8List(pad));
+      }
       payload.add(ch.rawTracksPayload);
     }
     payload.add(db.rawTailSection);
 
     final raw = payload.toBytes();
+    final original = db.formatMeta['original'];
+    final origPayload = db.formatMeta['payload'];
+    if (original is Uint8List &&
+        origPayload is Uint8List &&
+        _same(raw, origPayload) &&
+        db.satellites.length == ByteData.sublistView(original).getUint16(0x20, Endian.little) &&
+        db.tvChannels.length == ByteData.sublistView(original).getUint16(0x24, Endian.little)) {
+      return Uint8List.fromList(original);
+    }
     final comp = Uint8List.fromList(zlib.encode(raw));
 
     final outHdr = Uint8List.fromList(db.rawFileHeader);
@@ -224,6 +219,20 @@ class GxSdxParser implements ReceiverFormatPlugin {
         .toBytes();
   }
 
+  String _decodeName(Uint8List nameSlice) {
+    if (nameSlice.isEmpty) return '';
+    final prefix = nameSlice[0];
+    final String name;
+    if (prefix == 0x06) {
+      name = Windows1256Codec.decode(nameSlice.sublist(1));
+    } else if (prefix == 0x01 || prefix == 0x02 || prefix == 0x05) {
+      name = String.fromCharCodes(nameSlice.sublist(1).takeWhile((b) => b != 0));
+    } else {
+      name = Windows1256Codec.decode(nameSlice);
+    }
+    return name.trimRight();
+  }
+
   Uint8List _encodeName(String name, int originalPrefix) {
     final useAr = containsArabic(name) || originalPrefix == 0x06;
     final prefix = useAr ? 0x06 : (originalPrefix == 0x01 ? 0x01 : 0x06);
@@ -235,10 +244,90 @@ class GxSdxParser implements ReceiverFormatPlugin {
     return res;
   }
 
+  /// Reads [total] channel records of [headerSize] bytes from [start]. Fails
+  /// when a record marker is missing or a channel points to a transponder
+  /// that does not exist.
+  _GxChannels _readChannels(
+    Uint8List data,
+    int start,
+    int total,
+    int tvCount,
+    int headerSize,
+    bool chip100,
+    Set<int> tpIds,
+  ) {
+    final bd = ByteData.sublistView(data);
+    final tv = <Channel>[];
+    final radio = <Channel>[];
+    var offset = start;
+    for (int i = 0; i < total; i++) {
+      if (offset + headerSize > data.length || bd.getUint16(offset, Endian.little) != 0x5555) {
+        throw FormatException('خطأ في قناة GX #$i عند 0x${offset.toRadixString(16)}');
+      }
+      final rawHeader = Uint8List.fromList(data.sublist(offset, offset + headerSize));
+      final nameLen = data[offset + 4];
+      final audioCount = data[offset + 5];
+      final subCount = data[offset + 6];
+      final vpid = bd.getUint16(offset + 8, Endian.little);
+      final pcrPid = bd.getUint16(offset + 10, Endian.little);
+      final sid = bd.getUint16(offset + 12, Endian.little);
+      final pmtPid = bd.getUint16(offset + 16, Endian.little);
+      final tpId = bd.getUint16(offset + 18, Endian.little);
+      if (tpIds.isNotEmpty && !tpIds.contains(tpId)) {
+        throw FormatException('خطأ في قناة GX #$i عند 0x${offset.toRadixString(16)}');
+      }
+
+      final nameStart = offset + headerSize;
+      final tracksStart = nameStart + _align4(nameLen);
+      // Tracks, plus chip 100's optional 4 bytes (kept with the tracks).
+      final tracksLen = (audioCount + subCount) * 8 + (chip100 && (rawHeader[0x17] & 0x40) != 0 ? 4 : 0);
+      if (tracksStart + tracksLen > data.length) {
+        throw FormatException('خطأ في قناة GX #$i عند 0x${offset.toRadixString(16)}');
+      }
+      final nameSlice = Uint8List.sublistView(data, nameStart, nameStart + nameLen);
+
+      // The header counts are the receiver's own split: data services with
+      // no video (vpid 0x1FFF) can sit in the TV section and must stay there.
+      final isRadio = i >= tvCount;
+      final ch = Channel(
+        originalIndex: i,
+        name: _decodeName(nameSlice),
+        vpid: vpid,
+        pcrPid: pcrPid,
+        sid: sid,
+        pmtPid: pmtPid,
+        tpId: tpId,
+        audioCount: audioCount,
+        subtitleCount: subCount,
+        isRadio: isRadio,
+        rawRecord: rawHeader,
+        rawTracksPayload: Uint8List.fromList(data.sublist(tracksStart, tracksStart + tracksLen)),
+        originalNamePrefix: nameSlice.isNotEmpty ? nameSlice[0] : 0x06,
+        rawNameBytes: Uint8List.fromList(data.sublist(nameStart, tracksStart)),
+      );
+      (isRadio ? radio : tv).add(ch);
+      offset = tracksStart + tracksLen;
+    }
+    return (tv, radio, offset);
+  }
+
   int _align4(int n) => (n + 3) & ~3;
 
-  String _satName(Uint8List rawSat) =>
-      Windows1256Codec.decode(rawSat.sublist(_satNameStart, _satNameStart + _satNameField)).trim();
+  static bool _same(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// Chip 6605 starts the name with a 0x01 byte; chip 100 has none.
+  static int _satNameAt(Uint8List rawSat) => rawSat.isNotEmpty && rawSat[0] < 0x20 ? _satNameStart : 0;
+
+  String _satName(Uint8List rawSat) {
+    final at = _satNameAt(rawSat);
+    return Windows1256Codec.decode(rawSat.sublist(at, at + _satNameField)).trim();
+  }
 
   /// Original record when the name is unchanged; otherwise only the name
   /// bytes are rewritten.
@@ -251,7 +340,7 @@ class GxSdxParser implements ReceiverFormatPlugin {
     final enc = Windows1256Codec.encode(name);
     writeTextField(
       rec,
-      _satNameStart,
+      _satNameAt(rec),
       _satNameField,
       enc.length > maxSatelliteNameChars ? enc.sublist(0, maxSatelliteNameChars) : enc,
     );
