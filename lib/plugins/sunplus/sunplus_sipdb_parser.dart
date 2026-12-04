@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import '../../core/codecs/arabic_codecs.dart';
+import '../../core/codecs/text_field.dart';
 import '../../core/models/receiver_database.dart';
 
 /// Supports Sunplus Gold Menu SIPDB (.bin) files (Menu_G / Menu_T).
@@ -20,6 +21,16 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
   /// 38-byte name field, minus marker and terminator.
   @override
   int get maxNameChars => 36;
+
+  /// Satellite name: bytes 4..23 of the 36-byte record, kept Latin.
+  static const int _satNameStart = 4;
+  static const int _satNameField = 20;
+
+  @override
+  int get maxSatelliteNameChars => _satNameField - 1;
+
+  @override
+  bool get satelliteNameAllowsArabic => false;
 
   @override
   bool canParse(Uint8List bytes) {
@@ -44,8 +55,7 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
     final satellites = <Satellite>[];
     for (int i = 0; i < satCount; i++) {
       final raw = Uint8List.fromList(bytes.sublist(offset, offset + _satSize));
-      final name = _decodeText(raw.sublist(4, 24));
-      satellites.add(Satellite(id: i, name: name, rawBytes: raw));
+      satellites.add(Satellite(id: i, name: _satName(raw), rawBytes: raw));
       offset += _satSize;
     }
 
@@ -121,7 +131,7 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
   Uint8List export(ReceiverDatabase db) {
     final payload = BytesBuilder(copy: false);
     for (final s in db.satellites) {
-      payload.add(s.rawBytes);
+      payload.add(_patchSatName(s));
     }
     for (final t in db.transponders) {
       payload.add(t.rawRecord);
@@ -152,6 +162,27 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
           ..add(hdr)
           ..add(body))
         .toBytes();
+  }
+
+  String _satName(Uint8List raw) =>
+      _decodeText(raw.sublist(_satNameStart, _satNameStart + _satNameField)).trim();
+
+  /// Original record when the name is unchanged; otherwise only the name
+  /// bytes are rewritten (the checksum is recomputed by export()).
+  Uint8List _patchSatName(Satellite s) {
+    final name = s.name.trim();
+    if (s.rawBytes.length < _satNameStart + _satNameField || name == _satName(s.rawBytes)) {
+      return s.rawBytes;
+    }
+    final rec = Uint8List.fromList(s.rawBytes);
+    final enc = Iso88596Codec.encode(name);
+    writeTextField(
+      rec,
+      _satNameStart,
+      _satNameField,
+      enc.length > maxSatelliteNameChars ? enc.sublist(0, maxSatelliteNameChars) : enc,
+    );
+    return rec;
   }
 
   String _decodeText(List<int> slice) {

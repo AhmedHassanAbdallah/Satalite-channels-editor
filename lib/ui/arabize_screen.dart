@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/arabize/arabizer.dart';
 import '../core/data/app_data_service.dart';
 import '../core/models/receiver_database.dart';
+import '../core/satellites/satellite_groups.dart';
 import '../core/settings/app_settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -15,7 +16,15 @@ class ArabizeScreen extends StatefulWidget {
   final ReceiverDatabase db;
   final int formatMaxChars;
 
-  const ArabizeScreen({super.key, required this.db, required this.formatMaxChars});
+  /// Satellites on one dish position count as one (Nilesat + Eutelsat 8W).
+  final SatelliteGrouping grouping;
+
+  const ArabizeScreen({
+    super.key,
+    required this.db,
+    required this.formatMaxChars,
+    required this.grouping,
+  });
 
   @override
   State<ArabizeScreen> createState() => _ArabizeScreenState();
@@ -26,8 +35,9 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
   String? _loadError;
   int _maxLen = AppSettings.defaultNameLength;
   bool _allSatellites = true;
-  final Set<int> _selectedSats = {};
+  final Set<String> _selectedGroups = {};
   bool _includeRadio = true;
+  bool _transliterate = true;
 
   ArabizeReport? _report;
   final Set<ArabizeProposal> _chosen = {};
@@ -55,27 +65,23 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
     }
   }
 
-  /// (satellite id, name, channel count), including "unknown" when needed.
-  List<(int, String, int)> _satelliteGroups() {
-    final counts = <int, int>{};
+  /// (group, channel count) of groups that have channels.
+  List<(SatelliteGroup, int)> _satelliteGroups() {
+    final counts = <SatelliteGroup, int>{};
     for (final ch in widget.db.allChannels) {
-      final id = widget.db.satelliteOfChannel(ch)?.id ?? unknownSatelliteId;
-      counts[id] = (counts[id] ?? 0) + 1;
+      final g = widget.grouping.groupOf(ch);
+      if (g != null) counts[g] = (counts[g] ?? 0) + 1;
     }
-    final groups = <(int, String, int)>[];
-    for (final s in widget.db.satellites) {
-      final n = counts[s.id] ?? 0;
-      if (n > 0) groups.add((s.id, s.name.isEmpty ? 'قمر ${s.id + 1}' : s.name, n));
-    }
-    final unknown = counts[unknownSatelliteId] ?? 0;
-    if (unknown > 0) groups.add((unknownSatelliteId, 'قمر غير محدد', unknown));
-    return groups;
+    return [
+      for (final g in widget.grouping.groups)
+        if ((counts[g] ?? 0) > 0) (g, counts[g]!),
+    ];
   }
 
   void _preview() {
     final dict = _dict;
     if (dict == null) return;
-    if (!_allSatellites && _selectedSats.isEmpty) {
+    if (!_allSatellites && _selectedGroups.isEmpty) {
       showAppSnack(context, 'اختار قمر واحد على الأقل');
       return;
     }
@@ -83,8 +89,14 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
     final report = Arabizer(dict).propose(
       db: widget.db,
       maxLength: _maxLen,
-      satelliteIds: _allSatellites ? null : {..._selectedSats},
+      satelliteIds: _allSatellites
+          ? null
+          : {
+              for (final g in widget.grouping.groups)
+                if (_selectedGroups.contains(g.key)) ...g.satelliteIds,
+            },
       includeRadio: _includeRadio,
+      transliterateUnknown: _transliterate,
     );
     setState(() {
       _report = report;
@@ -189,12 +201,13 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final g in groups)
+                  for (final (g, n) in groups)
                     FilterChip(
-                      label: Text('${g.$2}  (${g.$3})'),
-                      selected: _selectedSats.contains(g.$1),
+                      label: Text('${g.label}  ($n)'),
+                      tooltip: g.membersLabel,
+                      selected: _selectedGroups.contains(g.key),
                       onSelected: (v) => setState(() {
-                        v ? _selectedSats.add(g.$1) : _selectedSats.remove(g.$1);
+                        v ? _selectedGroups.add(g.key) : _selectedGroups.remove(g.key);
                       }),
                     ),
                 ],
@@ -208,6 +221,13 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
           title: const Text('يشمل قنوات الراديو', style: TextStyle(fontWeight: FontWeight.w700)),
           value: _includeRadio,
           onChanged: (v) => setState(() => _includeRadio = v),
+        ),
+        SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          title: const Text('عرّب كل القنوات', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('القنوات اللي مش في القاموس تتكتب بحروف عربي بالنطق (هتتعلّم «تقريبي» عشان تراجعها)'),
+          value: _transliterate,
+          onChanged: (v) => setState(() => _transliterate = v),
         ),
         SectionTitle(
           'أقصى طول للاسم',
@@ -281,14 +301,14 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              if (report.notFound.isNotEmpty)
-                Text('${report.notFound.length} قناة مش موجودة في القاموس لسه.'),
+              if (report.notFound.isNotEmpty) Text('${report.notFound.length} قناة مالقيناش لها اسم عربي.'),
             ],
           ),
         ),
       );
     }
     final allChosen = _chosen.length == report.proposals.length;
+    final approximate = report.proposals.where((p) => p.approximate).toList();
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
       children: [
@@ -305,10 +325,25 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
             ),
             subtitle: Text(
               'شيل علامة الصح من أي اسم مش عاجبك'
-              '${report.notFound.isNotEmpty ? ' • ${report.notFound.length} قناة مش في القاموس' : ''}',
+              '${approximate.isNotEmpty ? ' • ${approximate.length} تقريبي' : ''}'
+              '${report.notFound.isNotEmpty ? ' • ${report.notFound.length} ماتعرّبتش' : ''}',
             ),
           ),
         ),
+        if (approximate.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(() {
+                final anyChosen = approximate.any(_chosen.contains);
+                anyChosen ? _chosen.removeAll(approximate) : _chosen.addAll(approximate);
+              }),
+              icon: const Icon(Icons.rule),
+              label: Text(
+                approximate.any(_chosen.contains) ? 'شيل الأسماء التقريبية' : 'رجّع الأسماء التقريبية',
+              ),
+            ),
+          ),
         const SizedBox(height: 8),
         for (final p in report.proposals)
           Padding(
@@ -317,12 +352,22 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
               child: CheckboxListTile(
                 value: _chosen.contains(p),
                 onChanged: (v) => setState(() => v == true ? _chosen.add(p) : _chosen.remove(p)),
-                title: Text(
-                  p.newName,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        p.newName,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                      ),
+                    ),
+                    if (p.approximate) ...[
+                      const SizedBox(width: 6),
+                      const _Badge('تقريبي'),
+                    ],
+                  ],
                 ),
                 subtitle: Text(
-                  '${p.oldName}${p.satelliteName != null ? '  •  ${p.satelliteName}' : ''}',
+                  '${p.oldName}  •  ${widget.grouping.groupOf(p.channel)?.label ?? ''}',
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.right,
                 ),
@@ -337,7 +382,7 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
           TextButton.icon(
             onPressed: () => setState(() => _showNotFound = !_showNotFound),
             icon: Icon(_showNotFound ? Icons.expand_less : Icons.expand_more),
-            label: Text('القنوات اللي مش في القاموس (${report.notFound.length})'),
+            label: Text('القنوات اللي ماتعرّبتش (${report.notFound.length})'),
           ),
         if (_showNotFound)
           Padding(
@@ -375,6 +420,27 @@ class _SampleRow extends StatelessWidget {
           const SizedBox(width: 6),
           Text(from, textDirection: TextDirection.ltr),
         ],
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  final String text;
+
+  const _Badge(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppTheme.amber.withValues(alpha: .18),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(color: AppTheme.amber, fontSize: 11, fontWeight: FontWeight.w800),
       ),
     );
   }

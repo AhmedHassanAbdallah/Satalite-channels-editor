@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import '../../core/codecs/arabic_codecs.dart';
+import '../../core/codecs/text_field.dart';
 import '../../core/models/receiver_database.dart';
 
 /// Supports Sunplus db15S (.bin) files (Daqi, Vanilla HSP V1/V2/V3/2517,
@@ -17,6 +18,16 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
   /// 38-byte (records < 88 B) or 42-byte name field, minus marker and terminator.
   @override
   int get maxNameChars => 36;
+
+  /// Satellite name: 16 bytes at +4 (Latin as is, Arabic 0x02 + ISO-8859-6).
+  static const int _satNameStart = 4;
+  static const int _satNameField = 16;
+
+  @override
+  int get maxSatelliteNameChars => _satNameField - 1;
+
+  @override
+  bool get satelliteNameAllowsArabic => true;
 
   @override
   bool canParse(Uint8List bytes) {
@@ -51,9 +62,14 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     final satellites = <Satellite>[];
     for (int i = 0; i < satCount; i++) {
       final rawSat = Uint8List.fromList(bytes.sublist(offset, offset + satSz));
-      final nameSlice = rawSat.sublist(4, rawSat.length < 28 ? rawSat.length : 28);
-      final name = _decodeSunplusText(nameSlice);
-      satellites.add(Satellite(id: i, name: name, rawBytes: rawSat));
+      satellites.add(
+        Satellite(
+          id: i,
+          name: _satName(rawSat),
+          rawBytes: rawSat,
+          orbitalPosition: _orbitalPosition(rawSat),
+        ),
+      );
       offset += satSz;
     }
 
@@ -149,7 +165,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     out.add(hdr);
 
     for (final s in db.satellites) {
-      out.add(s.rawBytes);
+      out.add(_patchSatName(s));
     }
     for (final t in db.transponders) {
       out.add(t.rawRecord);
@@ -200,6 +216,40 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
       }
     }
     return null;
+  }
+
+  String _satName(Uint8List rawSat) =>
+      _decodeSunplusText(rawSat.sublist(_satNameStart, rawSat.length < 28 ? rawSat.length : 28)).trim();
+
+  /// Orbital position: u16 tenths of a degree at S-12, West when byte 0 has
+  /// bit 0x10 (db15 notes in git history). Read only, used for grouping.
+  double? _orbitalPosition(Uint8List rawSat) {
+    if (rawSat.length < 16) return null;
+    final tenths = ByteData.sublistView(rawSat).getUint16(rawSat.length - 12, Endian.little);
+    if (tenths == 0 || tenths > 1800) return null;
+    final deg = tenths / 10;
+    return (rawSat[0] & 0x10) != 0 ? -deg : deg;
+  }
+
+  /// Original record when the name is unchanged; otherwise only the name
+  /// bytes are rewritten.
+  Uint8List _patchSatName(Satellite s) {
+    final name = s.name.trim();
+    if (s.rawBytes.length < _satNameStart + _satNameField || name == _satName(s.rawBytes)) {
+      return s.rawBytes;
+    }
+    final rec = Uint8List.fromList(s.rawBytes);
+    final List<int> enc;
+    if (containsArabic(name)) {
+      final body = Iso88596Codec.encode(name);
+      final max = maxSatelliteNameChars - 1;
+      enc = [0x02, ...(body.length > max ? body.sublist(0, max) : body)];
+    } else {
+      final body = Iso88596Codec.encode(name);
+      enc = body.length > maxSatelliteNameChars ? body.sublist(0, maxSatelliteNameChars) : body;
+    }
+    writeTextField(rec, _satNameStart, _satNameField, enc);
+    return rec;
   }
 
   String _decodeSunplusText(List<int> slice) {

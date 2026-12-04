@@ -20,7 +20,12 @@ Uint8List _buildFile() {
   b.add(hdr.buffer.asUint8List());
 
   final sat = Uint8List(satSz);
+  sat[0] = 0x10; // West
   sat.setRange(4, 4 + 'NILESAT'.length, 'NILESAT'.codeUnits);
+  for (var i = 20; i < satSz; i++) {
+    sat[i] = 0xA5; // "unknown" bytes after the name field
+  }
+  ByteData.sublistView(sat).setUint16(satSz - 12, 70, Endian.little); // 7.0°
   b.add(sat);
 
   for (final (freq, pol) in [(11747, 1), (12034, 0)]) {
@@ -95,5 +100,34 @@ void main() {
     final smaller = parser.export(db);
     expect(smaller.length, file.length - 88);
     expect(ByteData.sublistView(smaller).getUint32(12, Endian.little), 1);
+  });
+
+  test('reads the orbital position of a satellite', () {
+    final db = parser.parse(_buildFile(), fileName: 'db.bin');
+    expect(db.satellites.single.orbitalPosition, -7.0);
+  });
+
+  test('renaming a satellite changes only its name bytes', () {
+    final file = _buildFile();
+    final db = parser.parse(file, fileName: 'db.bin');
+    db.satellites.single.name = 'Nilesat 7W';
+    final out = parser.export(db);
+    expect(out.length, file.length);
+    const sat0 = 24;
+    for (var i = 0; i < out.length; i++) {
+      if (i >= sat0 + 4 && i < sat0 + 4 + 'Nilesat 7W'.length + 1) continue;
+      expect(out[i], file[i], reason: 'byte $i changed');
+    }
+    final again = parser.parse(out, fileName: 'db.bin');
+    expect(again.satellites.single.name, 'Nilesat 7W');
+    expect(again.tvChannels.map((c) => c.name), ['Al Jazeera', 'Rotana Cinema']);
+
+    db.satellites.single.name = 'نايل سات';
+    final ar = parser.export(db);
+    expect(ar[sat0 + 4], 0x02, reason: 'Arabic marker');
+    expect(parser.parse(ar, fileName: 'db.bin').satellites.single.name, 'نايل سات');
+    for (var i = sat0 + 20; i < sat0 + 36; i++) {
+      expect(ar[i], file[i], reason: 'byte $i after the name field changed');
+    }
   });
 }

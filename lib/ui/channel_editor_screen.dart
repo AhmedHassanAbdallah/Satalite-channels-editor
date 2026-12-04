@@ -7,12 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../core/arabize/arabizer.dart';
 import '../core/codecs/arabic_codecs.dart';
+import '../core/data/app_data_service.dart';
 import '../core/engine/master_list_engine.dart';
 import '../core/models/receiver_database.dart';
+import '../core/satellites/satellite_groups.dart';
 import '../core/settings/app_settings.dart';
 import '../core/storage/master_list_repository.dart';
+import '../core/sync/cloud_frequency_sync.dart';
 import '../plugins/chmax/chmax_chl_parser.dart';
 import '../plugins/gx/gx_sdx_parser.dart';
 import '../plugins/sunplus/sunplus_db15s_parser.dart';
@@ -21,6 +23,7 @@ import 'arabize_screen.dart';
 import 'cleaner_screen.dart';
 import 'master_list_screen.dart';
 import 'online_data_screen.dart';
+import 'satellites_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -48,10 +51,18 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   bool _dirty = false;
   bool _showRadio = false;
 
-  /// null = all satellites.
-  int? _satFilter;
+  /// Satellite group key; null = all satellites.
+  String? _groupFilter;
   String _query = '';
   final _searchCtrl = TextEditingController();
+
+  /// Satellites on one dish position shown as one (Nilesat + Eutelsat 8W).
+  SatelliteGrouping? _grouping;
+  List<CloudTransponder> _nilesat = const [];
+
+  /// Channels picked for a group move/delete (current TV or radio list).
+  final Set<Channel> _selected = {};
+  bool get _selecting => _selected.isNotEmpty;
 
   @override
   void initState() {
@@ -60,6 +71,30 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     if (f != null) {
       _plugin = f.$1;
       _db = f.$2;
+      _rebuildGrouping();
+    }
+    _loadNilesat();
+  }
+
+  /// Nilesat frequencies help recognise Nilesat satellites with odd names.
+  Future<void> _loadNilesat() async {
+    try {
+      final feed = await AppDataService.loadNilesatFeed();
+      if (!mounted) return;
+      setState(() {
+        _nilesat = feed.transponders;
+        _rebuildGrouping();
+      });
+    } catch (_) {
+      // Grouping still works from satellite names.
+    }
+  }
+
+  void _rebuildGrouping() {
+    final db = _db;
+    _grouping = db == null ? null : SatelliteGrouping.build(db, nilesat: _nilesat);
+    if (_grouping != null && !_grouping!.groups.any((g) => g.key == _groupFilter)) {
+      _groupFilter = null;
     }
   }
 
@@ -70,8 +105,6 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   }
 
   List<Channel> get _list => _showRadio ? (_db?.radioChannels ?? const []) : (_db?.tvChannels ?? const []);
-
-  bool get _isFiltered => _query.trim().isNotEmpty || _satFilter != null;
 
   int get _nameLimit => math.min(AppSettings.maxNameLength, _plugin?.maxNameChars ?? 32);
 
@@ -99,9 +132,11 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
           _db = parsed;
           _dirty = false;
           _showRadio = parsed.tvChannels.isEmpty && parsed.radioChannels.isNotEmpty;
-          _satFilter = null;
+          _groupFilter = null;
           _query = '';
           _searchCtrl.clear();
+          _selected.clear();
+          _rebuildGrouping();
         });
         _snack('تمام! ${parsed.formatLabel} • ${parsed.tvChannels.length} قناة تلفزيون');
       } catch (e) {
@@ -116,12 +151,13 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     final db = _db;
     final plugin = _plugin;
     if (db == null || plugin == null) return;
+    final name = await _askExportName(db.sourceFileName);
+    if (name == null) return;
     try {
       final bytes = plugin.export(db);
       final dir = Directory('${(await getTemporaryDirectory()).path}/export');
       await dir.create(recursive: true);
-      // Same file name as the original: receivers often only accept that name.
-      final outFile = File('${dir.path}/${db.sourceFileName}');
+      final outFile = File('${dir.path}/$name');
       await outFile.writeAsBytes(bytes, flush: true);
       await SharePlus.instance.share(
         ShareParams(
@@ -133,6 +169,75 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     } catch (e) {
       _snack('التصدير ما نجحش: $e');
     }
+  }
+
+  /// Asks for the exported file name (default: the original name).
+  Future<String?> _askExportName(String original) async {
+    final dot = original.lastIndexOf('.');
+    final ext = dot > 0 ? original.substring(dot) : '';
+    final ctrl = TextEditingController(text: original);
+    ctrl.selection = TextSelection(baseOffset: 0, extentOffset: dot > 0 ? dot : original.length);
+    String? error;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          void submit() {
+            var name = ctrl.text.trim();
+            if (name.isEmpty) {
+              setLocal(() => error = 'اكتب اسم للملف');
+              return;
+            }
+            if (RegExp(r'[\\/:*?"<>|]').hasMatch(name)) {
+              setLocal(() => error = r'الاسم مايكونش فيه \ / : * ? " < > |');
+              return;
+            }
+            if (ext.isNotEmpty && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext;
+            Navigator.pop(ctx, name);
+          }
+
+          return AlertDialog(
+            icon: const Icon(Icons.ios_share, color: AppTheme.green, size: 36),
+            title: const Text('اسم الملف الجديد'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    errorText: error,
+                    suffixIcon: IconButton(
+                      tooltip: 'الاسم الأصلي',
+                      icon: const Icon(Icons.restore),
+                      onPressed: () => setLocal(() {
+                        ctrl.text = original;
+                        error = null;
+                      }),
+                    ),
+                  ),
+                  onChanged: (_) {
+                    if (error != null) setLocal(() => error = null);
+                  },
+                  onSubmitted: (_) => submit(),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'رسيفرات كتير مش بتقرا الملف غير باسمه الأصلي ($original)، '
+                  'فلو غيّرت الاسم رجّعه قبل ما تحمّله على الرسيفر.',
+                  style: TextStyle(color: Theme.of(ctx).hintColor, height: 1.5, fontSize: 13),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+              FilledButton(onPressed: submit, child: const Text('صدّر')),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<bool> _confirmDiscard() async {
@@ -157,6 +262,9 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       _db = null;
       _plugin = null;
       _dirty = false;
+      _grouping = null;
+      _groupFilter = null;
+      _selected.clear();
     });
   }
 
@@ -166,7 +274,11 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     final db = _db;
     if (db == null) return;
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => ArabizeScreen(db: db, formatMaxChars: _plugin!.maxNameChars),
+      builder: (_) => ArabizeScreen(
+        db: db,
+        formatMaxChars: _plugin!.maxNameChars,
+        grouping: _grouping ?? SatelliteGrouping.build(db, nilesat: _nilesat),
+      ),
     ));
     if (changed == true) {
       setState(() => _dirty = true);
@@ -182,9 +294,25 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       builder: (_) => CleanerScreen(db: db),
     ));
     if (changed == true) {
-      setState(() => _dirty = true);
+      setState(() {
+        _dirty = true;
+        _selected.clear();
+      });
       _snack('اتحذف ${before - db.allChannels.length} قناة 🧹');
     }
+  }
+
+  Future<void> _openSatellites() async {
+    final db = _db;
+    final plugin = _plugin;
+    if (db == null || plugin == null) return;
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => SatellitesScreen(db: db, plugin: plugin, nilesat: _nilesat),
+    ));
+    setState(() {
+      if (changed == true) _dirty = true;
+      _rebuildGrouping();
+    });
   }
 
   Future<void> _applySavedMasterList() async {
@@ -348,6 +476,122 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     );
   }
 
+  // ------------------------------------------------------- multi-select
+
+  void _toggleSelect(Channel ch) {
+    setState(() => _selected.contains(ch) ? _selected.remove(ch) : _selected.add(ch));
+  }
+
+  /// Selected channels in their current list order.
+  List<Channel> get _selectedInOrder => _list.where(_selected.contains).toList();
+
+  /// Moves the selected channels together so the first one lands at
+  /// [position] (0-based) of the list; their relative order is kept.
+  void _moveSelected(int position) {
+    final list = _list;
+    final picked = _selectedInOrder;
+    if (picked.isEmpty) return;
+    setState(() {
+      list.removeWhere(_selected.contains);
+      list.insertAll(position.clamp(0, list.length), picked);
+      _dirty = true;
+      _selected.clear();
+    });
+    _snack('اتنقلت ${picked.length} قناة');
+  }
+
+  Future<void> _askMoveSelected() async {
+    final count = _selected.length;
+    final ctrl = TextEditingController();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                'انقل $count قناة مع بعض',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.vertical_align_top, color: AppTheme.cyan),
+              title: const Text('لأول القائمة'),
+              onTap: () => Navigator.pop(ctx, 'top'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.vertical_align_bottom, color: AppTheme.cyan),
+              title: const Text('لآخر القائمة'),
+              onTap: () => Navigator.pop(ctx, 'end'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.format_list_numbered, color: AppTheme.cyan),
+              title: const Text('لرقم معيّن'),
+              onTap: () => Navigator.pop(ctx, 'number'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'top') return _moveSelected(0);
+    if (choice == 'end') return _moveSelected(_list.length);
+    final n = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('انقلهم لرقم'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            hintText: 'من 1 لـ ${_list.length - count + 1}',
+            helperText: 'أول قناة مختارة هتبقى بالرقم ده والباقي وراها',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text.trim())),
+            child: const Text('انقل'),
+          ),
+        ],
+      ),
+    );
+    if (n != null && n > 0) _moveSelected(n - 1);
+  }
+
+  void _deleteSelected() {
+    final db = _db;
+    if (db == null || _selected.isEmpty) return;
+    final tvBefore = [...db.tvChannels];
+    final radioBefore = [...db.radioChannels];
+    late final int removed;
+    setState(() {
+      removed = db.removeChannels({..._selected});
+      _selected.clear();
+      _dirty = true;
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('اتحذف $removed قناة'),
+        action: SnackBarAction(
+          label: 'رجّعهم',
+          onPressed: () => setState(() {
+            db.tvChannels
+              ..clear()
+              ..addAll(tvBefore);
+            db.radioChannels
+              ..clear()
+              ..addAll(radioBefore);
+          }),
+        ),
+      ));
+  }
+
   void _snack(String msg) {
     if (mounted) showAppSnack(context, msg);
   }
@@ -359,10 +603,16 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     return PopScope(
       canPop: _db == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeFile();
+        if (didPop) return;
+        if (_selecting) {
+          setState(() => _selected.clear());
+        } else {
+          _closeFile();
+        }
       },
       child: Scaffold(
         body: SafeArea(child: _db == null ? _buildHome() : _buildEditor(_db!)),
+        bottomNavigationBar: _db != null && _selecting ? _buildSelectionBar() : null,
       ),
     );
   }
@@ -453,16 +703,34 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     );
   }
 
+  /// Drag-and-drop inside a filtered view: the visible channels swap places
+  /// among the positions they already hold; other channels do not move.
+  void _reorderVisible(List<Channel> all, List<Channel> visible, int oldIdx, int newIdx) {
+    if (newIdx > oldIdx) newIdx -= 1;
+    final shown = visible.toSet();
+    final slots = [
+      for (var i = 0; i < all.length; i++)
+        if (shown.contains(all[i])) i,
+    ];
+    final moved = [...visible];
+    moved.insert(newIdx, moved.removeAt(oldIdx));
+    setState(() {
+      for (var k = 0; k < slots.length; k++) {
+        all[slots[k]] = moved[k];
+      }
+      _dirty = true;
+    });
+  }
+
   Widget _buildEditor(ReceiverDatabase db) {
     final all = _list;
     final query = _query.trim().toLowerCase();
+    final grouping = _grouping;
     final visible = all.where((c) {
-      if (_satFilter != null) {
-        final id = db.satelliteOfChannel(c)?.id ?? unknownSatelliteId;
-        if (id != _satFilter) return false;
-      }
+      if (_groupFilter != null && grouping?.groupOf(c)?.key != _groupFilter) return false;
       return query.isEmpty || c.name.toLowerCase().contains(query);
     }).toList();
+    final position = {for (var i = 0; i < all.length; i++) all[i]: i};
 
     return CustomScrollView(
       slivers: [
@@ -504,23 +772,16 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
               ),
             ),
           )
-        else if (_isFiltered)
+        else if (_selecting)
           SliverList.builder(
             itemCount: visible.length,
-            itemBuilder: (ctx, i) => _channelTile(db, visible[i], all.indexOf(visible[i]), reorder: false),
+            itemBuilder: (ctx, i) => _channelTile(db, visible[i], position[visible[i]]!, dragIndex: null),
           )
         else
           SliverReorderableList(
             itemCount: visible.length,
-            onReorder: (oldIdx, newIdx) {
-              setState(() {
-                if (newIdx > oldIdx) newIdx -= 1;
-                final item = all.removeAt(oldIdx);
-                all.insert(newIdx, item);
-                _dirty = true;
-              });
-            },
-            itemBuilder: (ctx, i) => _channelTile(db, visible[i], i, reorder: true),
+            onReorder: (oldIdx, newIdx) => _reorderVisible(all, visible, oldIdx, newIdx),
+            itemBuilder: (ctx, i) => _channelTile(db, visible[i], position[visible[i]]!, dragIndex: i),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 90)),
       ],
@@ -592,28 +853,17 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(10, 14, 10, 0),
         children: [
-          ToolTile(
-              icon: Icons.translate, label: 'تعريب\nتلقائي', color: AppTheme.violet, onTap: _openArabize),
-          ToolTile(
-              icon: Icons.cleaning_services,
-              label: 'تنظيف\nالقنوات',
-              color: AppTheme.rose,
-              onTap: _openCleaner),
+          ToolTile(icon: Icons.translate, label: 'تعريب\nتلقائي', color: AppTheme.violet, onTap: _openArabize),
+          ToolTile(icon: Icons.satellite_alt, label: 'الأقمار\nوترتيبها', color: AppTheme.cyan, onTap: _openSatellites),
+          ToolTile(icon: Icons.cleaning_services, label: 'تنظيف\nالقنوات', color: AppTheme.rose, onTap: _openCleaner),
           ToolTile(
               icon: Icons.auto_fix_high,
               label: 'رتّب حسب\nقائمتي',
               color: AppTheme.amber,
               onTap: _applySavedMasterList),
           ToolTile(
-              icon: Icons.playlist_add_check,
-              label: 'قائمتي\nالأساسية',
-              color: AppTheme.pink,
-              onTap: _openMasterList),
-          ToolTile(
-              icon: Icons.cloud_sync,
-              label: 'ترددات\nالنايل سات',
-              color: AppTheme.cyan,
-              onTap: _openOnlineData),
+              icon: Icons.playlist_add_check, label: 'قائمتي\nالأساسية', color: AppTheme.pink, onTap: _openMasterList),
+          ToolTile(icon: Icons.cloud_sync, label: 'ترددات\nالنايل سات', color: AppTheme.cyan, onTap: _openOnlineData),
           ToolTile(icon: Icons.ios_share, label: 'تصدير\nالملف', color: AppTheme.green, onTap: _exportFile),
         ],
       ),
@@ -621,16 +871,15 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   }
 
   Widget _buildFilters(ReceiverDatabase db) {
-    final counts = <int, int>{};
+    final grouping = _grouping;
+    final counts = <SatelliteGroup, int>{};
     for (final c in _list) {
-      final id = db.satelliteOfChannel(c)?.id ?? unknownSatelliteId;
-      counts[id] = (counts[id] ?? 0) + 1;
+      final g = grouping?.groupOf(c);
+      if (g != null) counts[g] = (counts[g] ?? 0) + 1;
     }
-    final satChips = <(int, String, int)>[
-      for (final s in db.satellites)
-        if ((counts[s.id] ?? 0) > 0) (s.id, s.name.isEmpty ? 'قمر ${s.id + 1}' : s.name, counts[s.id]!),
-      if ((counts[unknownSatelliteId] ?? 0) > 0 && counts.length > 1)
-        (unknownSatelliteId, 'غير محدد', counts[unknownSatelliteId]!),
+    final satChips = <(SatelliteGroup, int)>[
+      for (final g in grouping?.groups ?? const <SatelliteGroup>[])
+        if ((counts[g] ?? 0) > 0) (g, counts[g]!),
     ];
 
     return Padding(
@@ -654,7 +903,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             selected: {_showRadio},
             onSelectionChanged: (s) => setState(() {
               _showRadio = s.first;
-              _satFilter = null;
+              _groupFilter = null;
+              _selected.clear();
             }),
           ),
           const SizedBox(height: 10),
@@ -686,37 +936,96 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                     padding: const EdgeInsetsDirectional.only(end: 8),
                     child: ChoiceChip(
                       label: const Text('كل الأقمار'),
-                      selected: _satFilter == null,
-                      onSelected: (_) => setState(() => _satFilter = null),
+                      selected: _groupFilter == null,
+                      onSelected: (_) => setState(() => _groupFilter = null),
                     ),
                   ),
-                  for (final s in satChips)
+                  for (final (g, n) in satChips)
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 8),
                       child: ChoiceChip(
-                        label: Text('${s.$2} (${s.$3})'),
-                        selected: _satFilter == s.$1,
-                        onSelected: (_) => setState(() => _satFilter = s.$1),
+                        label: Text('${g.label} ($n)'),
+                        tooltip: g.membersLabel,
+                        selected: _groupFilter == g.key,
+                        onSelected: (_) => setState(() => _groupFilter = g.key),
                       ),
                     ),
                 ],
               ),
             ),
           ],
-          if (_isFiltered)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'الترتيب بالسحب متاح لما تلغي البحث وتختار «كل الأقمار».',
-                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12),
-              ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _selecting
+                  ? 'دوس على القنوات علشان تختار أكتر، وبعدين انقلهم أو احذفهم من تحت.'
+                  : 'اسحب ⠿ علشان ترتّب • دوسة طويلة علشان تختار كذا قناة مع بعض.',
+              style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12),
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _channelTile(ReceiverDatabase db, Channel ch, int index, {required bool reorder}) {
+  Widget _buildSelectionBar() {
+    final all = _list;
+    final grouping = _grouping;
+    final query = _query.trim().toLowerCase();
+    final visible = all.where((c) {
+      if (_groupFilter != null && grouping?.groupOf(c)?.key != _groupFilter) return false;
+      return query.isEmpty || c.name.toLowerCase().contains(query);
+    }).toList();
+    final allVisibleSelected = visible.isNotEmpty && visible.every(_selected.contains);
+    return Material(
+      elevation: 12,
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      child: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'إلغاء التحديد',
+              icon: const Icon(Icons.close),
+              onPressed: () => setState(_selected.clear),
+            ),
+            Expanded(
+              child: Text(
+                '${_selected.length} متحدّدة',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+            ),
+            IconButton(
+              tooltip: allVisibleSelected ? 'شيل تحديد الكل' : 'حدّد كل اللي ظاهر',
+              icon: Icon(allVisibleSelected ? Icons.deselect : Icons.select_all),
+              onPressed: () => setState(() {
+                allVisibleSelected ? _selected.removeAll(visible) : _selected.addAll(visible);
+              }),
+            ),
+            const SizedBox(width: 4),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
+              onPressed: _askMoveSelected,
+              icon: const Icon(Icons.open_with, size: 20),
+              label: const Text('انقل'),
+            ),
+            const SizedBox(width: 6),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 42),
+                backgroundColor: AppTheme.rose,
+              ),
+              onPressed: _deleteSelected,
+              icon: const Icon(Icons.delete_outline, size: 20),
+              label: const Text('احذف'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _channelTile(ReceiverDatabase db, Channel ch, int index, {required int? dragIndex}) {
     final tp = db.findTransponder(ch.tpId);
     final sat = db.satelliteOfChannel(ch);
     final details = [
@@ -724,30 +1033,38 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       if (sat != null && db.satellites.length > 1) sat.name,
     ].join('  •  ');
     final isArabic = containsArabic(ch.name);
+    final selected = _selected.contains(ch);
+    final scheme = Theme.of(context).colorScheme;
 
     return Padding(
       key: ObjectKey(ch),
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
       child: Card(
+        color: selected ? scheme.primaryContainer : null,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => _channelActions(ch),
+          onTap: () => _selecting ? _toggleSelect(ch) : _channelActions(ch),
+          onLongPress: () => _toggleSelect(ch),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
-                Container(
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
                   width: 42,
                   height: 42,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    gradient: AppTheme.brandGradient,
+                    gradient: selected ? null : AppTheme.brandGradient,
+                    color: selected ? AppTheme.green : null,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Text(
-                    '${index + 1}',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-                  ),
+                  child: selected
+                      ? const Icon(Icons.check, color: Colors.white)
+                      : Text(
+                          '${index + 1}',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                        ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -773,9 +1090,14 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                     ],
                   ),
                 ),
-                if (reorder)
+                if (selected || _selecting)
+                  Text(
+                    '${index + 1}',
+                    style: TextStyle(color: Theme.of(context).hintColor, fontWeight: FontWeight.w700),
+                  )
+                else if (dragIndex != null)
                   ReorderableDragStartListener(
-                    index: index,
+                    index: dragIndex,
                     child: const Padding(
                       padding: EdgeInsets.all(8),
                       child: Icon(Icons.drag_indicator),
