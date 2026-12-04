@@ -43,7 +43,7 @@ class ReadyFile {
 class ReadyFilesCatalog {
   static const String base =
       'https://raw.githubusercontent.com/AhmedHassanAbdallah/Satalite-channels-editor/HEAD/ready_files/';
-  static const _kSeen = 'ready_files_seen';
+  static const seenKey = 'ready_files_seen';
 
   final http.Client _client;
   ReadyFilesCatalog({http.Client? client}) : _client = client ?? http.Client();
@@ -70,13 +70,13 @@ class ReadyFilesCatalog {
   /// Files not seen before on this phone (none on the very first visit).
   static Future<Set<String>> newKeys(List<ReadyFile> files) async {
     final p = await SharedPreferences.getInstance();
-    final seen = p.getStringList(_kSeen);
+    final seen = p.getStringList(seenKey);
     if (seen == null) return {};
     return {for (final f in files) f.key}.difference(seen.toSet());
   }
 
   static Future<void> markSeen(List<ReadyFile> files) async {
     final p = await SharedPreferences.getInstance();
-    await p.setStringList(_kSeen, [for (final f in files) f.key]);
+    await p.setStringList(seenKey, [for (final f in files) f.key]);
   }
 }

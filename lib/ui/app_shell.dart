@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/library/daily_check.dart';
 import 'home_screen.dart';
 import 'library_screen.dart';
 import 'more_screen.dart';
@@ -19,10 +20,37 @@ class _AppShellState extends State<AppShell> {
   /// Ready files are fetched only when the tab is first opened.
   final Set<int> _visited = {0};
 
-  void _go(int i) => setState(() {
-        _tab = i;
-        _visited.add(i);
-      });
+  @override
+  void initState() {
+    super.initState();
+    DailyCheck.openTab.addListener(_openFromNotification);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openFromNotification());
+  }
+
+  @override
+  void dispose() {
+    DailyCheck.openTab.removeListener(_openFromNotification);
+    super.dispose();
+  }
+
+  /// A tap on the "new ready files" notification opens their tab.
+  void _openFromNotification() {
+    final tab = DailyCheck.openTab.value;
+    if (tab == null || !mounted) return;
+    DailyCheck.openTab.value = null;
+    // An open editor stays open (it may hold unsaved edits); the tab is
+    // waiting behind it.
+    _go(tab);
+  }
+
+  void _go(int i) {
+    setState(() {
+      _tab = i;
+      _visited.add(i);
+    });
+    // Asked once, when the user first looks at the ready files.
+    if (i == 2) DailyCheck.askPermissionOnce();
+  }
 
   @override
   Widget build(BuildContext context) {

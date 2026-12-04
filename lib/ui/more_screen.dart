@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/library/daily_check.dart';
 import '../core/settings/app_settings.dart';
 import 'file_opener.dart';
 import 'master_list_screen.dart';
@@ -17,12 +18,16 @@ class MoreScreen extends StatefulWidget {
 
 class _MoreScreenState extends State<MoreScreen> {
   int? _nameLength;
+  bool? _dailyCheck;
 
   @override
   void initState() {
     super.initState();
     AppSettings.getMaxNameLength().then((v) {
       if (mounted) setState(() => _nameLength = v);
+    });
+    DailyCheck.isEnabled().then((v) {
+      if (mounted) setState(() => _dailyCheck = v);
     });
   }
 
@@ -57,6 +62,32 @@ class _MoreScreenState extends State<MoreScreen> {
             onTap: () => pickAndInspect(context),
           ),
           const SectionTitle('الإعدادات'),
+          if (_dailyCheck != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Card(
+                child: SwitchListTile(
+                  contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  secondary: const Icon(Icons.notifications_active_rounded, color: AppTheme.pink),
+                  title: const Text('إشعار بالملفات الجديدة', style: TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text(
+                    DailyCheck.supported ? 'فحص مرة في اليوم، وإشعار لما يتضاف ملف جاهز جديد' : 'متاح على أندرويد بس',
+                    style: TextStyle(color: hint, fontSize: 12.5),
+                  ),
+                  value: _dailyCheck!,
+                  onChanged: DailyCheck.supported
+                      ? (v) async {
+                          setState(() => _dailyCheck = v);
+                          final allowed = await DailyCheck.setEnabled(v);
+                          if (v && !allowed && context.mounted) {
+                            showAppSnack(context, 'فعّل الإشعارات للتطبيق من إعدادات الموبايل علشان توصلك.');
+                          }
+                        }
+                      : null,
+                ),
+              ),
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
