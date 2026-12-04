@@ -1,55 +1,77 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/arabize/arabizer.dart';
+import '../core/categories/channel_categories.dart';
 import '../core/codecs/arabic_codecs.dart';
 import '../core/data/app_data_service.dart';
+import '../core/engine/list_matcher.dart';
 import '../core/engine/master_list_engine.dart';
+import '../core/library/file_library.dart';
 import '../core/models/receiver_database.dart';
+import '../core/names/name_styler.dart';
 import '../core/satellites/satellite_groups.dart';
 import '../core/settings/app_settings.dart';
 import '../core/storage/master_list_repository.dart';
 import '../core/sync/cloud_frequency_sync.dart';
-import '../plugins/chmax/chmax_chl_parser.dart';
-import '../plugins/gx/gx_sdx_parser.dart';
-import '../plugins/sunplus/sunplus_db15s_parser.dart';
-import '../plugins/sunplus/sunplus_sipdb_parser.dart';
+import '../plugins/registry.dart';
 import 'arabize_screen.dart';
+import 'channel_avatar.dart';
 import 'cleaner_screen.dart';
+import 'editor_tools.dart';
+import 'file_opener.dart';
 import 'master_list_screen.dart';
 import 'online_data_screen.dart';
 import 'satellites_screen.dart';
 import 'theme.dart';
+import 'transponders_screen.dart';
 import 'widgets.dart';
 
-class ChannelEditorScreen extends StatefulWidget {
-  /// Opens with this file already loaded (tests and previews).
-  @visibleForTesting
-  final (ReceiverFormatPlugin, ReceiverDatabase)? initialFile;
+/// Channel names, favourites and list order before a tool ran (for undo).
+class _Snapshot {
+  final List<Channel> tv;
+  final List<Channel> radio;
+  final Map<Channel, String> names;
+  final Map<Channel, int?> favorites;
 
-  const ChannelEditorScreen({super.key, this.initialFile});
+  _Snapshot(ReceiverDatabase db)
+      : tv = [...db.tvChannels],
+        radio = [...db.radioChannels],
+        names = {for (final c in db.allChannels) c: c.name},
+        favorites = {for (final c in db.allChannels) c: c.favoriteMask};
+
+  void restore(ReceiverDatabase db) {
+    db.tvChannels
+      ..clear()
+      ..addAll(tv);
+    db.radioChannels
+      ..clear()
+      ..addAll(radio);
+    names.forEach((c, n) => c.name = n);
+    favorites.forEach((c, f) => c.favoriteMask = f);
+  }
+}
+
+class ChannelEditorScreen extends StatefulWidget {
+  final ReceiverFormatPlugin plugin;
+  final ReceiverDatabase db;
+
+  const ChannelEditorScreen({super.key, required this.plugin, required this.db});
 
   @override
   State<ChannelEditorScreen> createState() => _ChannelEditorScreenState();
 }
 
 class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
-  final List<ReceiverFormatPlugin> _plugins = [
-    SunplusDb15sParser(),
-    SunplusSipdbParser(),
-    GxSdxParser(),
-    ChmaxChlParser(),
-  ];
+  ReceiverFormatPlugin get _plugin => widget.plugin;
+  ReceiverDatabase get _db => widget.db;
 
-  ReceiverFormatPlugin? _plugin;
-  ReceiverDatabase? _db;
   bool _dirty = false;
-  bool _showRadio = false;
+  late bool _showRadio = _db.tvChannels.isEmpty && _db.radioChannels.isNotEmpty;
 
   /// Satellite group key; null = all satellites.
   String? _groupFilter;
@@ -57,7 +79,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   final _searchCtrl = TextEditingController();
 
   /// Satellites on one dish position shown as one (Nilesat + Eutelsat 8W).
-  SatelliteGrouping? _grouping;
+  late SatelliteGrouping _grouping = SatelliteGrouping.build(_db);
   List<CloudTransponder> _nilesat = const [];
 
   /// Channels picked for a group move/delete (current TV or radio list).
@@ -67,13 +89,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   @override
   void initState() {
     super.initState();
-    final f = widget.initialFile;
-    if (f != null) {
-      _plugin = f.$1;
-      _db = f.$2;
-      _rebuildGrouping();
-    }
     _loadNilesat();
+    LogoStore.ensureLoaded();
   }
 
   /// Nilesat frequencies help recognise Nilesat satellites with odd names.
@@ -91,11 +108,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   }
 
   void _rebuildGrouping() {
-    final db = _db;
-    _grouping = db == null ? null : SatelliteGrouping.build(db, nilesat: _nilesat);
-    if (_grouping != null && !_grouping!.groups.any((g) => g.key == _groupFilter)) {
-      _groupFilter = null;
-    }
+    _grouping = SatelliteGrouping.build(_db, nilesat: _nilesat);
+    if (!_grouping.groups.any((g) => g.key == _groupFilter)) _groupFilter = null;
   }
 
   @override
@@ -104,61 +118,46 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     super.dispose();
   }
 
-  List<Channel> get _list => _showRadio ? (_db?.radioChannels ?? const []) : (_db?.tvChannels ?? const []);
+  List<Channel> get _list => _showRadio ? _db.radioChannels : _db.tvChannels;
 
-  int get _nameLimit => math.min(AppSettings.maxNameLength, _plugin?.maxNameChars ?? 32);
+  /// Channels of the current list that pass the satellite filter and search.
+  List<Channel> get _visible {
+    final query = _query.trim().toLowerCase();
+    return _list.where((c) {
+      if (_groupFilter != null && _grouping.groupOf(c)?.key != _groupFilter) return false;
+      return query.isEmpty || c.name.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  int get _nameLimit => math.min(AppSettings.maxNameLength, _plugin.maxNameChars);
+
+  bool get _filtered => _groupFilter != null || _query.trim().isNotEmpty;
 
   // ---------------------------------------------------------------- file I/O
 
-  Future<void> _pickAndLoadFile() async {
-    if (_dirty && !await _confirmDiscard()) return;
-    final file = await FilePicker.pickFile();
-    if (file == null) return;
-
-    final Uint8List bytes;
-    try {
-      bytes = await file.readAsBytes();
-    } catch (e) {
-      _snack('تعذر قراءة الملف: $e');
-      return;
-    }
-
-    for (final plugin in _plugins) {
-      if (!plugin.canParse(bytes)) continue;
-      try {
-        final parsed = plugin.parse(bytes, fileName: file.name);
-        setState(() {
-          _plugin = plugin;
-          _db = parsed;
-          _dirty = false;
-          _showRadio = parsed.tvChannels.isEmpty && parsed.radioChannels.isNotEmpty;
-          _groupFilter = null;
-          _query = '';
-          _searchCtrl.clear();
-          _selected.clear();
-          _rebuildGrouping();
-        });
-        _snack('تمام! ${parsed.formatLabel} • ${parsed.tvChannels.length} قناة تلفزيون');
-      } catch (e) {
-        _snack('الملف ده فيه مشكلة ومش قادرين نقراه: $e');
-      }
-      return;
-    }
-    _snack('نوع الملف ده مش مدعوم لسه.');
-  }
-
   Future<void> _exportFile() async {
     final db = _db;
-    final plugin = _plugin;
-    if (db == null || plugin == null) return;
     final name = await _askExportName(db.sourceFileName);
     if (name == null) return;
     try {
-      final bytes = plugin.export(db);
+      final bytes = _plugin.export(db);
       final dir = Directory('${(await getTemporaryDirectory()).path}/export');
       await dir.create(recursive: true);
       final outFile = File('${dir.path}/$name');
       await outFile.writeAsBytes(bytes, flush: true);
+      try {
+        await FileLibrary.instance.save(
+          name,
+          bytes,
+          formatLabel: db.formatLabel,
+          tv: db.tvChannels.length,
+          radio: db.radioChannels.length,
+          kind: 'edited',
+        );
+        notifyLibraryChanged();
+      } catch (_) {
+        // The shared copy is what matters.
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(outFile.path)],
@@ -197,7 +196,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
           }
 
           return AlertDialog(
-            icon: const Icon(Icons.ios_share, color: AppTheme.green, size: 36),
+            icon: const Icon(Icons.ios_share_rounded, color: AppTheme.green, size: 36),
             title: const Text('اسم الملف الجديد'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -225,7 +224,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                 const SizedBox(height: 10),
                 Text(
                   'رسيفرات كتير مش بتقرا الملف غير باسمه الأصلي ($original)، '
-                  'فلو غيّرت الاسم رجّعه قبل ما تحمّله على الرسيفر.',
+                  'فلو غيّرت الاسم رجّعه قبل ما تحمّله على الرسيفر. '
+                  'نسخة من الملف بتتحفظ كمان في «ملفاتي».',
                   style: TextStyle(color: Theme.of(ctx).hintColor, height: 1.5, fontSize: 13),
                 ),
               ],
@@ -246,10 +246,10 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.warning_amber_rounded, color: AppTheme.amber, size: 40),
         title: const Text('فيه تعديلات ما اتصدّرتش'),
-        content: const Text('لو كمّلت، التعديلات دي هتضيع.'),
+        content: const Text('لو خرجت، التعديلات دي هتضيع.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ارجع')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('كمّل')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اخرج')),
         ],
       ),
     );
@@ -258,27 +258,176 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
 
   Future<void> _closeFile() async {
     if (_dirty && !await _confirmDiscard()) return;
-    setState(() {
-      _db = null;
-      _plugin = null;
-      _dirty = false;
-      _grouping = null;
-      _groupFilter = null;
-      _selected.clear();
-    });
+    if (mounted) Navigator.of(context).pop();
   }
 
   // ------------------------------------------------------------------ tools
 
+  /// Runs [action] (returns a message, or null when nothing changed) and
+  /// offers to undo it.
+  bool _withUndo(String? Function() action) {
+    final before = _Snapshot(_db);
+    final wasDirty = _dirty;
+    String? msg;
+    setState(() {
+      msg = action();
+      if (msg != null) _dirty = true;
+    });
+    if (msg == null) return false;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(msg!),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'رجّع',
+          onPressed: () => setState(() {
+            before.restore(_db);
+            _dirty = wasDirty;
+          }),
+        ),
+      ));
+    return true;
+  }
+
+  /// Puts [ordered] (a new order of the visible channels) back into the
+  /// positions those channels hold; other channels do not move.
+  void _writeVisible(List<Channel> visible, List<Channel> ordered) {
+    final all = _list;
+    final shown = visible.toSet();
+    final slots = [
+      for (var i = 0; i < all.length; i++)
+        if (shown.contains(all[i])) i,
+    ];
+    for (var k = 0; k < slots.length; k++) {
+      all[slots[k]] = ordered[k];
+    }
+  }
+
+  Future<void> _runTool(EditorTool tool) async {
+    switch (tool) {
+      case EditorTool.arabize:
+        return _openArabize();
+      case EditorTool.elongate:
+        return _styleNames(NameStyle.elongate);
+      case EditorTool.removeElongation:
+        return _styleNames(NameStyle.removeElongation);
+      case EditorTool.cleanNames:
+        return _styleNames(NameStyle.clean);
+      case EditorTool.categories:
+        return _sortByCategory();
+      case EditorTool.masterOrder:
+        return _applySavedMasterList();
+      case EditorTool.matchFile:
+        return _matchFile();
+      case EditorTool.satellites:
+        return _openSatellites();
+      case EditorTool.cleaner:
+        return _openCleaner();
+      case EditorTool.favorites:
+        return _autoFavorites();
+      case EditorTool.transponders:
+        return _openTransponders();
+      case EditorTool.masterList:
+        return _openMasterList();
+      case EditorTool.onlineData:
+        return _openOnlineData();
+    }
+  }
+
+  Future<void> _openToolsHub() async {
+    final tool = await showToolsHub(context, favoritesSupported: _plugin is FavoriteGroupsFormat);
+    if (tool != null && mounted) await _runTool(tool);
+  }
+
+  Future<void> _styleNames(NameStyle style) async {
+    final visible = _visible;
+    if (visible.isEmpty) return _snack('مفيش قنوات ظاهرة.');
+    final sample = switch (style) {
+      NameStyle.elongate => NameStyler.removeElongation(
+          visible.map((c) => c.name).firstWhere(NameStyler.hasArabic, orElse: () => 'الجزيرة'),
+        ),
+      NameStyle.removeElongation =>
+        visible.map((c) => c.name).firstWhere((n) => n.contains(NameStyler.tatweel), orElse: () => 'الجـــزيرة'),
+      NameStyle.clean => visible.first.name,
+    };
+    final target = await askNameStyle(
+      context,
+      style,
+      count: visible.length,
+      maxChars: _nameLimit,
+      sample: sample,
+    );
+    if (target == null || !mounted) return;
+    final changed = _withUndo(() {
+      final r = applyNameStyle(visible, style, target: target, maxChars: _nameLimit);
+      return r.changed == 0 ? null : 'اتغيّر ${r.changed} اسم ✨';
+    });
+    if (!changed) _snack('مفيش أسماء محتاجة تتغيّر.');
+  }
+
+  Future<void> _sortByCategory() async {
+    final visible = _visible;
+    if (visible.isEmpty) return _snack('مفيش قنوات ظاهرة.');
+    final order = await askCategoryOrder(context, visible);
+    if (order == null || order.isEmpty || !mounted) return;
+    final changed = _withUndo(() {
+      final sorted = [...visible];
+      final n = ChannelCategories.sort(sorted, order);
+      _writeVisible(visible, sorted);
+      return n == 0 ? null : 'اترتّبت $n قناة حسب النوع';
+    });
+    if (!changed) _snack('مالقيناش قنوات من الأنواع دي.');
+  }
+
+  Future<void> _autoFavorites() async {
+    final Object plugin = _plugin;
+    if (plugin is! FavoriteGroupsFormat) return;
+    final replace = await askFavorites(context, plugin.favoriteGroupNames);
+    if (replace == null || !mounted) return;
+    final changed = _withUndo(() {
+      final n = assignFavoritesByCategory(_db.allChannels, replace: replace);
+      return n == 0 ? null : 'اتحطت $n قناة في المفضلة ⭐';
+    });
+    if (!changed) _snack('المفضلة متظبطة خلاص.');
+  }
+
+  Future<void> _matchFile() async {
+    final picked = await pickChannelFile(context);
+    if (picked == null || !mounted) return;
+    final (name, bytes) = picked;
+    final plugin = pluginForBytes(bytes);
+    ReceiverDatabase? ref;
+    try {
+      ref = plugin?.parse(bytes, fileName: name);
+    } catch (_) {
+      ref = null;
+    }
+    if (ref == null) {
+      if (mounted) await showFileReport(context, name, inspectFile(bytes));
+      return;
+    }
+    final copyNames = await askMatchFile(context, ref);
+    if (copyNames == null || !mounted) return;
+    ChannelNameDictionary? dict;
+    try {
+      dict = await AppDataService.loadDictionary();
+    } catch (_) {
+      dict = null; // names still match by spelling
+    }
+    if (!mounted) return;
+    final reference = ref;
+    final changed = _withUndo(() {
+      final r = ListMatcher(dictionary: dict).apply(_db, reference, copyNames: copyNames, maxNameChars: _nameLimit);
+      if (r.matched == 0) return null;
+      return 'اترتّبت ${r.matched} قناة${copyNames ? ' (${r.renamed} اسم جديد)' : ''} • ${r.unmatched} مالهاش مقابل';
+    });
+    if (!changed) _snack('مالقيناش قنوات مشتركة بين الملفين.');
+  }
+
   Future<void> _openArabize() async {
-    final db = _db;
-    if (db == null) return;
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => ArabizeScreen(
-        db: db,
-        formatMaxChars: _plugin!.maxNameChars,
-        grouping: _grouping ?? SatelliteGrouping.build(db, nilesat: _nilesat),
-      ),
+      builder: (_) => ArabizeScreen(db: _db, formatMaxChars: _plugin.maxNameChars, grouping: _grouping),
     ));
     if (changed == true) {
       setState(() => _dirty = true);
@@ -287,27 +436,22 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   }
 
   Future<void> _openCleaner() async {
-    final db = _db;
-    if (db == null) return;
-    final before = db.allChannels.length;
+    final before = _db.allChannels.length;
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => CleanerScreen(db: db),
+      builder: (_) => CleanerScreen(db: _db),
     ));
     if (changed == true) {
       setState(() {
         _dirty = true;
         _selected.clear();
       });
-      _snack('اتحذف ${before - db.allChannels.length} قناة 🧹');
+      _snack('اتحذف ${before - _db.allChannels.length} قناة 🧹');
     }
   }
 
   Future<void> _openSatellites() async {
-    final db = _db;
-    final plugin = _plugin;
-    if (db == null || plugin == null) return;
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => SatellitesScreen(db: db, plugin: plugin, nilesat: _nilesat),
+      builder: (_) => SatellitesScreen(db: _db, plugin: _plugin, nilesat: _nilesat),
     ));
     setState(() {
       if (changed == true) _dirty = true;
@@ -315,28 +459,35 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     });
   }
 
-  Future<void> _applySavedMasterList() async {
-    final db = _db;
-    if (db == null) return;
-    final master = await MasterListRepository.loadAll();
-    if (master.isEmpty) {
-      _snack('قائمتك الأساسية فاضية. افتح «قائمتي» وجهّزها الأول.');
-      return;
-    }
-    final report = MasterListEngine.applyMasterList(db: db, masterList: master);
-    setState(() => _dirty = true);
-    _snack('رتّبنا ${report.matchedCount} قناة حسب قائمتك '
-        '(${report.missingFromReceiver.length} مش موجودة في الملف).');
+  Future<void> _openTransponders() async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => TranspondersScreen(db: _db, plugin: _plugin, grouping: _grouping, nilesat: _nilesat),
+    ));
+    if (changed == true) setState(() => _dirty = true);
   }
 
-  void _openMasterList() {
-    Navigator.of(context).push(MaterialPageRoute(
+  Future<void> _applySavedMasterList() async {
+    final master = await MasterListRepository.loadAll();
+    if (master.isEmpty) {
+      _snack('قائمتك الأساسية فاضية. افتح «قائمتي الأساسية» وجهّزها الأول.');
+      return;
+    }
+    if (!mounted) return;
+    _withUndo(() {
+      final report = MasterListEngine.applyMasterList(db: _db, masterList: master);
+      return 'رتّبنا ${report.matchedCount} قناة حسب قائمتك '
+          '(${report.missingFromReceiver.length} مش موجودة في الملف)';
+    });
+  }
+
+  Future<void> _openMasterList() async {
+    await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => MasterListScreen(currentReceiverDb: _db),
     ));
   }
 
-  void _openOnlineData() {
-    Navigator.of(context).push(MaterialPageRoute(
+  Future<void> _openOnlineData() async {
+    await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => OnlineDataScreen(db: _db),
     ));
   }
@@ -399,17 +550,18 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     });
   }
 
-  Future<void> _askMoveTo(Channel ch) async {
+  Future<int?> _askNumber(String title, String hint, {String? helper}) {
     final ctrl = TextEditingController();
-    final n = await showDialog<int>(
+    return showDialog<int>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('انقل لرقم'),
+        title: Text(title),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(hintText: 'من 1 لـ ${_list.length}'),
+          decoration: InputDecoration(hintText: hint, helperText: helper),
+          onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v.trim())),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
@@ -420,26 +572,43 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _askMoveTo(Channel ch) async {
+    final n = await _askNumber('انقل لرقم', 'من 1 لـ ${_list.length}');
     if (n != null && n > 0) _moveChannel(ch, n - 1);
   }
 
   void _channelActions(Channel ch) {
+    final tp = _db.findTransponder(ch.tpId);
+    final category = ChannelCategories.of(ch.name);
     showModalBottomSheet<void>(
       context: context,
+      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ChannelAvatar(name: ch.name, size: 64, isRadio: ch.isRadio),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              padding: const EdgeInsets.fromLTRB(24, 10, 24, 2),
               child: Text(
                 ch.name,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                 textAlign: TextAlign.center,
               ),
             ),
+            Text(
+              [
+                if (tp != null) '${tp.frequencyMhz} ${tp.polarityLabel} ${tp.symbolRate}',
+                'SID ${ch.sid}',
+                if (category != null) category.label,
+              ].join('  •  '),
+              style: TextStyle(color: Theme.of(ctx).hintColor),
+            ),
+            const SizedBox(height: 8),
             ListTile(
-              leading: const Icon(Icons.edit, color: AppTheme.violet),
+              leading: const Icon(Icons.edit_rounded, color: AppTheme.violet),
               title: const Text('غيّر الاسم'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -447,7 +616,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.vertical_align_top, color: AppTheme.cyan),
+              leading: const Icon(Icons.vertical_align_top_rounded, color: AppTheme.cyan),
               title: const Text('انقلها لأول القائمة'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -455,7 +624,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.format_list_numbered, color: AppTheme.cyan),
+              leading: const Icon(Icons.format_list_numbered_rounded, color: AppTheme.cyan),
               title: const Text('انقلها لرقم معيّن'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -463,7 +632,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: AppTheme.rose),
+              leading: const Icon(Icons.delete_outline_rounded, color: AppTheme.rose),
               title: const Text('احذفها'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -502,9 +671,9 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
 
   Future<void> _askMoveSelected() async {
     final count = _selected.length;
-    final ctrl = TextEditingController();
     final choice = await showModalBottomSheet<String>(
       context: context,
+      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -517,17 +686,17 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.vertical_align_top, color: AppTheme.cyan),
+              leading: const Icon(Icons.vertical_align_top_rounded, color: AppTheme.cyan),
               title: const Text('لأول القائمة'),
               onTap: () => Navigator.pop(ctx, 'top'),
             ),
             ListTile(
-              leading: const Icon(Icons.vertical_align_bottom, color: AppTheme.cyan),
+              leading: const Icon(Icons.vertical_align_bottom_rounded, color: AppTheme.cyan),
               title: const Text('لآخر القائمة'),
               onTap: () => Navigator.pop(ctx, 'end'),
             ),
             ListTile(
-              leading: const Icon(Icons.format_list_numbered, color: AppTheme.cyan),
+              leading: const Icon(Icons.format_list_numbered_rounded, color: AppTheme.cyan),
               title: const Text('لرقم معيّن'),
               onTap: () => Navigator.pop(ctx, 'number'),
             ),
@@ -538,39 +707,20 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     if (!mounted || choice == null) return;
     if (choice == 'top') return _moveSelected(0);
     if (choice == 'end') return _moveSelected(_list.length);
-    final n = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('انقلهم لرقم'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            hintText: 'من 1 لـ ${_list.length - count + 1}',
-            helperText: 'أول قناة مختارة هتبقى بالرقم ده والباقي وراها',
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text.trim())),
-            child: const Text('انقل'),
-          ),
-        ],
-      ),
+    final n = await _askNumber(
+      'انقلهم لرقم',
+      'من 1 لـ ${_list.length - count + 1}',
+      helper: 'أول قناة مختارة هتبقى بالرقم ده والباقي وراها',
     );
     if (n != null && n > 0) _moveSelected(n - 1);
   }
 
   void _deleteSelected() {
-    final db = _db;
-    if (db == null || _selected.isEmpty) return;
-    final tvBefore = [...db.tvChannels];
-    final radioBefore = [...db.radioChannels];
+    if (_selected.isEmpty) return;
+    final before = _Snapshot(_db);
     late final int removed;
     setState(() {
-      removed = db.removeChannels({..._selected});
+      removed = _db.removeChannels({..._selected});
       _selected.clear();
       _dirty = true;
     });
@@ -580,14 +730,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         content: Text('اتحذف $removed قناة'),
         action: SnackBarAction(
           label: 'رجّعهم',
-          onPressed: () => setState(() {
-            db.tvChannels
-              ..clear()
-              ..addAll(tvBefore);
-            db.radioChannels
-              ..clear()
-              ..addAll(radioBefore);
-          }),
+          onPressed: () => setState(() => before.restore(_db)),
         ),
       ));
   }
@@ -596,12 +739,24 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     if (mounted) showAppSnack(context, msg);
   }
 
+  /// Drag-and-drop inside a filtered view: the visible channels swap places
+  /// among the positions they already hold; other channels do not move.
+  void _reorderVisible(List<Channel> visible, int oldIdx, int newIdx) {
+    if (newIdx > oldIdx) newIdx -= 1;
+    final moved = [...visible];
+    moved.insert(newIdx, moved.removeAt(oldIdx));
+    setState(() {
+      _writeVisible(visible, moved);
+      _dirty = true;
+    });
+  }
+
   // -------------------------------------------------------------------- UI
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _db == null,
+      canPop: !_dirty && !_selecting,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_selecting) {
@@ -611,138 +766,49 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         }
       },
       child: Scaffold(
-        body: SafeArea(child: _db == null ? _buildHome() : _buildEditor(_db!)),
-        bottomNavigationBar: _db != null && _selecting ? _buildSelectionBar() : null,
+        body: SafeArea(bottom: false, child: _buildEditor()),
+        floatingActionButton: _selecting
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: _openToolsHub,
+                backgroundColor: AppTheme.violet,
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.auto_awesome_rounded),
+                label: const Text('الأدوات', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+        bottomNavigationBar: _selecting ? _buildSelectionBar() : null,
       ),
     );
   }
 
-  Widget _buildHome() {
-    final hint = Theme.of(context).hintColor;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        GradientCard(
-          padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(Icons.satellite_alt, color: Colors.white, size: 30),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'سات ماستر',
-                    style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'رتّب قنوات رسيفرك، عرّبها، ونضّفها في دقايق 🚀',
-                style: TextStyle(color: Colors.white, fontSize: 17, height: 1.5),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppTheme.violet,
-                    minimumSize: const Size(0, 58),
-                  ),
-                  onPressed: _pickAndLoadFile,
-                  icon: const Icon(Icons.folder_open, size: 26),
-                  label: const Text('افتح ملف القنوات', style: TextStyle(fontSize: 18)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SectionTitle('الملفات المدعومة'),
-        const Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Chip(label: Text('GX  .sdx')),
-            Chip(label: Text('Sunplus  db15S .bin')),
-            Chip(label: Text('Gold Menu  SIPDB .bin')),
-            Chip(label: Text('Chmax  .chl')),
-          ],
-        ),
-        const SectionTitle('أدوات'),
-        _HomeAction(
-          icon: Icons.playlist_add_check,
-          color: AppTheme.amber,
-          title: 'قائمتي الأساسية',
-          subtitle: 'رتّب قنواتك مرة واحدة وطبّقها على أي رسيفر',
-          onTap: _openMasterList,
-        ),
-        const SizedBox(height: 10),
-        _HomeAction(
-          icon: Icons.cloud_sync,
-          color: AppTheme.cyan,
-          title: 'التحديث من الإنترنت',
-          subtitle: 'أسماء عربية جديدة وترددات النايل سات',
-          onTap: _openOnlineData,
-        ),
-        const SizedBox(height: 20),
-        Text(
-          'نصيحة: خلّي معاك نسخة من الملف الأصلي قبل ما تحمّل أي ملف متعدّل على الرسيفر.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: hint, height: 1.5),
-        ),
-      ],
-    );
-  }
-
-  /// Drag-and-drop inside a filtered view: the visible channels swap places
-  /// among the positions they already hold; other channels do not move.
-  void _reorderVisible(List<Channel> all, List<Channel> visible, int oldIdx, int newIdx) {
-    if (newIdx > oldIdx) newIdx -= 1;
-    final shown = visible.toSet();
-    final slots = [
-      for (var i = 0; i < all.length; i++)
-        if (shown.contains(all[i])) i,
-    ];
-    final moved = [...visible];
-    moved.insert(newIdx, moved.removeAt(oldIdx));
-    setState(() {
-      for (var k = 0; k < slots.length; k++) {
-        all[slots[k]] = moved[k];
-      }
-      _dirty = true;
-    });
-  }
-
-  Widget _buildEditor(ReceiverDatabase db) {
+  Widget _buildEditor() {
+    final db = _db;
+    final visible = _visible;
     final all = _list;
-    final query = _query.trim().toLowerCase();
-    final grouping = _grouping;
-    final visible = all.where((c) {
-      if (_groupFilter != null && grouping?.groupOf(c)?.key != _groupFilter) return false;
-      return query.isEmpty || c.name.toLowerCase().contains(query);
-    }).toList();
     final position = {for (var i = 0; i < all.length; i++) all[i]: i};
 
     return CustomScrollView(
       slivers: [
         SliverAppBar(
-          floating: true,
-          snap: true,
+          pinned: true,
           leading: IconButton(
-            tooltip: 'اقفل الملف',
-            icon: const Icon(Icons.close),
+            tooltip: 'ارجع',
+            icon: const Icon(Icons.arrow_back_rounded),
             onPressed: _closeFile,
           ),
-          title: const Text('سات ماستر'),
+          titleSpacing: 0,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(db.sourceFileName, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr),
+              Text(
+                db.formatLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
           actions: [
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 12),
@@ -752,38 +818,56 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                   backgroundColor: _dirty ? AppTheme.green : null,
                 ),
                 onPressed: _exportFile,
-                icon: const Icon(Icons.ios_share, size: 20),
+                icon: const Icon(Icons.ios_share_rounded, size: 20),
                 label: const Text('تصدير'),
               ),
             ),
           ],
         ),
         SliverToBoxAdapter(child: _buildHeader(db)),
-        SliverToBoxAdapter(child: _buildTools()),
+        if (experimentalFormats.contains(_plugin.formatId))
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: _Banner(
+                icon: Icons.science_rounded,
+                color: AppTheme.amber,
+                text: 'دعم الشاشات تجريبي: جرّب الملف المتعدّل وخلّي معاك الأصلي قبل ما تحمّله.',
+              ),
+            ),
+          ),
+        SliverToBoxAdapter(child: _buildQuickTools()),
         SliverToBoxAdapter(child: _buildFilters(db)),
         if (visible.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(40),
-              child: Text(
-                all.isEmpty ? 'مفيش قنوات هنا' : 'مفيش نتايج',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 16),
+              child: Column(
+                children: [
+                  Icon(all.isEmpty ? Icons.tv_off_rounded : Icons.search_off_rounded,
+                      size: 56, color: Theme.of(context).hintColor),
+                  const SizedBox(height: 10),
+                  Text(
+                    all.isEmpty ? 'مفيش قنوات هنا' : 'مفيش نتايج',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Theme.of(context).hintColor, fontSize: 16),
+                  ),
+                ],
               ),
             ),
           )
         else if (_selecting)
           SliverList.builder(
             itemCount: visible.length,
-            itemBuilder: (ctx, i) => _channelTile(db, visible[i], position[visible[i]]!, dragIndex: null),
+            itemBuilder: (ctx, i) => _channelTile(visible[i], position[visible[i]]!, dragIndex: null),
           )
         else
           SliverReorderableList(
             itemCount: visible.length,
-            onReorder: (oldIdx, newIdx) => _reorderVisible(all, visible, oldIdx, newIdx),
-            itemBuilder: (ctx, i) => _channelTile(db, visible[i], position[visible[i]]!, dragIndex: i),
+            onReorder: (oldIdx, newIdx) => _reorderVisible(visible, oldIdx, newIdx),
+            itemBuilder: (ctx, i) => _channelTile(visible[i], position[visible[i]]!, dragIndex: i),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 90)),
+        const SliverToBoxAdapter(child: SizedBox(height: 110)),
       ],
     );
   }
@@ -792,53 +876,53 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: GradientCard(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Icon(Icons.description, color: Colors.white),
+                StatChip(icon: Icons.tv_rounded, value: '${db.tvChannels.length}', label: 'تلفزيون'),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    db.sourceFileName,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
-                  ),
-                ),
-                if (_dirty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Text(
-                      'متعدّل',
-                      style: TextStyle(color: AppTheme.violet, fontWeight: FontWeight.w800, fontSize: 12),
-                    ),
-                  ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 2, bottom: 12),
-              child: Text(db.formatLabel, style: const TextStyle(color: Colors.white70)),
-            ),
-            Row(
-              children: [
-                StatChip(icon: Icons.tv, value: '${db.tvChannels.length}', label: 'تلفزيون'),
+                StatChip(icon: Icons.radio_rounded, value: '${db.radioChannels.length}', label: 'راديو'),
                 const SizedBox(width: 8),
-                StatChip(icon: Icons.radio, value: '${db.radioChannels.length}', label: 'راديو'),
-                const SizedBox(width: 8),
-                StatChip(icon: Icons.satellite_alt, value: '${db.satellites.length}', label: 'أقمار'),
+                StatChip(icon: Icons.satellite_alt_rounded, value: '${db.satellites.length}', label: 'أقمار'),
                 const SizedBox(width: 8),
                 StatChip(
-                  icon: Icons.settings_input_antenna,
+                  icon: Icons.settings_input_antenna_rounded,
                   value: '${db.transponders.length}',
                   label: 'ترددات',
                 ),
               ],
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              child: _dirty
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.edit_note_rounded, color: Colors.white, size: 20),
+                          const SizedBox(width: 6),
+                          const Expanded(
+                            child: Text(
+                              'فيه تعديلات لسه ما اتصدّرتش',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.violet,
+                              backgroundColor: Colors.white,
+                              minimumSize: const Size(0, 34),
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                            ),
+                            onPressed: _exportFile,
+                            child: const Text('صدّر', style: TextStyle(fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
             ),
           ],
         ),
@@ -846,44 +930,58 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     );
   }
 
-  Widget _buildTools() {
+  Widget _buildQuickTools() {
     return SizedBox(
-      height: 130,
+      height: 122,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(10, 14, 10, 0),
+        padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
         children: [
-          ToolTile(icon: Icons.translate, label: 'تعريب\nتلقائي', color: AppTheme.violet, onTap: _openArabize),
-          ToolTile(icon: Icons.satellite_alt, label: 'الأقمار\nوترتيبها', color: AppTheme.cyan, onTap: _openSatellites),
-          ToolTile(icon: Icons.cleaning_services, label: 'تنظيف\nالقنوات', color: AppTheme.rose, onTap: _openCleaner),
+          ToolTile(icon: Icons.translate_rounded, label: 'تعريب\nتلقائي', color: AppTheme.violet, onTap: _openArabize),
           ToolTile(
-              icon: Icons.auto_fix_high,
-              label: 'رتّب حسب\nقائمتي',
-              color: AppTheme.amber,
-              onTap: _applySavedMasterList),
+              icon: Icons.category_rounded, label: 'ترتيب\nحسب النوع', color: AppTheme.amber, onTap: _sortByCategory),
           ToolTile(
-              icon: Icons.playlist_add_check, label: 'قائمتي\nالأساسية', color: AppTheme.pink, onTap: _openMasterList),
-          ToolTile(icon: Icons.cloud_sync, label: 'ترددات\nالنايل سات', color: AppTheme.cyan, onTap: _openOnlineData),
-          ToolTile(icon: Icons.ios_share, label: 'تصدير\nالملف', color: AppTheme.green, onTap: _exportFile),
+            icon: Icons.format_textdirection_r_to_l_rounded,
+            label: 'مطّ\nالأسماء',
+            color: AppTheme.pink,
+            onTap: () => _styleNames(NameStyle.elongate),
+          ),
+          ToolTile(
+              icon: Icons.satellite_alt_rounded,
+              label: 'الأقمار\nوترتيبها',
+              color: AppTheme.cyan,
+              onTap: _openSatellites),
+          ToolTile(
+              icon: Icons.cleaning_services_rounded,
+              label: 'تنظيف\nالقنوات',
+              color: AppTheme.rose,
+              onTap: _openCleaner),
+          ToolTile(
+            icon: Icons.settings_input_antenna_rounded,
+            label: 'ترددات\nناقصة',
+            color: AppTheme.green,
+            onTap: _openTransponders,
+          ),
+          ToolTile(
+              icon: Icons.apps_rounded, label: 'كل\nالأدوات', color: const Color(0xFF4F46E5), onTap: _openToolsHub),
         ],
       ),
     );
   }
 
   Widget _buildFilters(ReceiverDatabase db) {
-    final grouping = _grouping;
     final counts = <SatelliteGroup, int>{};
     for (final c in _list) {
-      final g = grouping?.groupOf(c);
+      final g = _grouping.groupOf(c);
       if (g != null) counts[g] = (counts[g] ?? 0) + 1;
     }
     final satChips = <(SatelliteGroup, int)>[
-      for (final g in grouping?.groups ?? const <SatelliteGroup>[])
+      for (final g in _grouping.groups)
         if ((counts[g] ?? 0) > 0) (g, counts[g]!),
     ];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -891,12 +989,12 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             segments: [
               ButtonSegment(
                 value: false,
-                icon: const Icon(Icons.tv),
+                icon: const Icon(Icons.tv_rounded),
                 label: Text('تلفزيون (${db.tvChannels.length})'),
               ),
               ButtonSegment(
                 value: true,
-                icon: const Icon(Icons.radio),
+                icon: const Icon(Icons.radio_rounded),
                 label: Text('راديو (${db.radioChannels.length})'),
               ),
             ],
@@ -911,12 +1009,12 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
           TextField(
             controller: _searchCtrl,
             decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: const Icon(Icons.search_rounded),
               hintText: 'دوّر على قناة...',
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
-                      icon: const Icon(Icons.clear),
+                      icon: const Icon(Icons.clear_rounded),
                       onPressed: () => setState(() {
                         _searchCtrl.clear();
                         _query = '';
@@ -959,7 +1057,9 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             child: Text(
               _selecting
                   ? 'دوس على القنوات علشان تختار أكتر، وبعدين انقلهم أو احذفهم من تحت.'
-                  : 'اسحب ⠿ علشان ترتّب • دوسة طويلة علشان تختار كذا قناة مع بعض.',
+                  : _filtered
+                      ? 'الأدوات بتشتغل على القنوات الظاهرة بس • اسحب من النقط علشان ترتّب.'
+                      : 'اسحب من النقط علشان ترتّب • دوسة طويلة علشان تختار كذا قناة مع بعض.',
               style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12),
             ),
           ),
@@ -969,13 +1069,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   }
 
   Widget _buildSelectionBar() {
-    final all = _list;
-    final grouping = _grouping;
-    final query = _query.trim().toLowerCase();
-    final visible = all.where((c) {
-      if (_groupFilter != null && grouping?.groupOf(c)?.key != _groupFilter) return false;
-      return query.isEmpty || c.name.toLowerCase().contains(query);
-    }).toList();
+    final visible = _visible;
     final allVisibleSelected = visible.isNotEmpty && visible.every(_selected.contains);
     return Material(
       elevation: 12,
@@ -986,7 +1080,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
           children: [
             IconButton(
               tooltip: 'إلغاء التحديد',
-              icon: const Icon(Icons.close),
+              icon: const Icon(Icons.close_rounded),
               onPressed: () => setState(_selected.clear),
             ),
             Expanded(
@@ -997,7 +1091,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             ),
             IconButton(
               tooltip: allVisibleSelected ? 'شيل تحديد الكل' : 'حدّد كل اللي ظاهر',
-              icon: Icon(allVisibleSelected ? Icons.deselect : Icons.select_all),
+              icon: Icon(allVisibleSelected ? Icons.deselect_rounded : Icons.select_all_rounded),
               onPressed: () => setState(() {
                 allVisibleSelected ? _selected.removeAll(visible) : _selected.addAll(visible);
               }),
@@ -1006,7 +1100,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
               onPressed: _askMoveSelected,
-              icon: const Icon(Icons.open_with, size: 20),
+              icon: const Icon(Icons.open_with_rounded, size: 20),
               label: const Text('انقل'),
             ),
             const SizedBox(width: 6),
@@ -1016,7 +1110,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                 backgroundColor: AppTheme.rose,
               ),
               onPressed: _deleteSelected,
-              icon: const Icon(Icons.delete_outline, size: 20),
+              icon: const Icon(Icons.delete_outline_rounded, size: 20),
               label: const Text('احذف'),
             ),
           ],
@@ -1025,7 +1119,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     );
   }
 
-  Widget _channelTile(ReceiverDatabase db, Channel ch, int index, {required int? dragIndex}) {
+  Widget _channelTile(Channel ch, int index, {required int? dragIndex}) {
+    final db = _db;
     final tp = db.findTransponder(ch.tpId);
     final sat = db.satelliteOfChannel(ch);
     final details = [
@@ -1035,6 +1130,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     final isArabic = containsArabic(ch.name);
     final selected = _selected.contains(ch);
     final scheme = Theme.of(context).colorScheme;
+    final hint = Theme.of(context).hintColor;
+    final fav = (ch.favoriteMask ?? 0) != 0;
 
     return Padding(
       key: ObjectKey(ch),
@@ -1046,37 +1143,40 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
           onTap: () => _selecting ? _toggleSelect(ch) : _channelActions(ch),
           onLongPress: () => _toggleSelect(ch),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsetsDirectional.fromSTEB(6, 8, 4, 8),
             child: Row(
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  width: 42,
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    gradient: selected ? null : AppTheme.brandGradient,
-                    color: selected ? AppTheme.green : null,
-                    borderRadius: BorderRadius.circular(14),
+                SizedBox(
+                  width: 38,
+                  child: Text(
+                    '${index + 1}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: hint, fontWeight: FontWeight.w800, fontSize: 13),
                   ),
-                  child: selected
-                      ? const Icon(Icons.check, color: Colors.white)
-                      : Text(
-                          '${index + 1}',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-                        ),
                 ),
+                ChannelAvatar(name: ch.name, selected: selected, isRadio: ch.isRadio),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        ch.name.isEmpty ? '(من غير اسم)' : ch.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              ch.name.isEmpty ? '(من غير اسم)' : ch.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                            ),
+                          ),
+                          if (fav)
+                            const Padding(
+                              padding: EdgeInsetsDirectional.only(start: 4),
+                              child: Icon(Icons.star_rounded, size: 16, color: AppTheme.amber),
+                            ),
+                        ],
                       ),
                       if (details.isNotEmpty)
                         Text(
@@ -1085,26 +1185,23 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                           textAlign: TextAlign.right,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12.5),
+                          style: TextStyle(color: hint, fontSize: 12.5),
                         ),
                     ],
                   ),
                 ),
-                if (selected || _selecting)
-                  Text(
-                    '${index + 1}',
-                    style: TextStyle(color: Theme.of(context).hintColor, fontWeight: FontWeight.w700),
-                  )
+                if (_selecting)
+                  const SizedBox(width: 12)
                 else if (dragIndex != null)
                   ReorderableDragStartListener(
                     index: dragIndex,
                     child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(Icons.drag_indicator),
+                      padding: EdgeInsets.all(10),
+                      child: Icon(Icons.drag_indicator_rounded),
                     ),
                   )
                 else
-                  const Icon(Icons.more_vert),
+                  const Icon(Icons.more_vert_rounded),
               ],
             ),
           ),
@@ -1114,55 +1211,28 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   }
 }
 
-class _HomeAction extends StatelessWidget {
+class _Banner extends StatelessWidget {
   final IconData icon;
   final Color color;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+  final String text;
 
-  const _HomeAction({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+  const _Banner({required this.icon, required this.color, required this.text});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  gradient: AppTheme.toolGradient(color),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(icon, color: Colors.white, size: 26),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: TextStyle(color: Theme.of(context).hintColor)),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_left),
-            ],
-          ),
-        ),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(height: 1.5))),
+        ],
       ),
     );
   }

@@ -1,0 +1,405 @@
+import 'package:flutter/material.dart';
+
+import '../core/categories/channel_categories.dart';
+import '../core/models/receiver_database.dart';
+import '../core/names/name_styler.dart';
+import 'theme.dart';
+
+/// Everything the editor can do to a whole list.
+enum EditorTool {
+  arabize,
+  elongate,
+  removeElongation,
+  cleanNames,
+  categories,
+  masterOrder,
+  matchFile,
+  satellites,
+  cleaner,
+  favorites,
+  transponders,
+  masterList,
+  onlineData,
+}
+
+class _ToolInfo {
+  final EditorTool tool;
+  final IconData icon;
+  final String title;
+  final String hint;
+  final Color color;
+
+  const _ToolInfo(this.tool, this.icon, this.title, this.hint, this.color);
+}
+
+const List<(String, List<_ToolInfo>)> _sections = [
+  (
+    'الأسماء',
+    [
+      _ToolInfo(EditorTool.arabize, Icons.translate_rounded, 'تعريب تلقائي', 'الاسم الرسمي أو بالمعنى أو بالنطق',
+          AppTheme.violet),
+      _ToolInfo(EditorTool.elongate, Icons.format_textdirection_r_to_l_rounded, 'مطّ الأسماء',
+          'كشيدة تملا الاسم: الجـــزيرة', AppTheme.pink),
+      _ToolInfo(EditorTool.removeElongation, Icons.short_text_rounded, 'شيل المطّ', 'يرجّع الأسماء من غير كشيدة',
+          AppTheme.cyan),
+      _ToolInfo(EditorTool.cleanNames, Icons.spellcheck_rounded, 'تظبيط الأسماء', 'مسافات وحروف غريبة وكابيتال',
+          AppTheme.green),
+    ],
+  ),
+  (
+    'الترتيب',
+    [
+      _ToolInfo(
+          EditorTool.categories, Icons.category_rounded, 'حسب النوع', 'قرآن، أخبار، رياضة، أطفال…', AppTheme.amber),
+      _ToolInfo(EditorTool.matchFile, Icons.compare_arrows_rounded, 'زي ملف تاني', 'خد ترتيب ملف من أي رسيفر',
+          AppTheme.violet),
+      _ToolInfo(EditorTool.masterOrder, Icons.auto_fix_high_rounded, 'حسب قائمتي', 'القائمة الأساسية اللي جهزتها',
+          AppTheme.pink),
+      _ToolInfo(EditorTool.satellites, Icons.satellite_alt_rounded, 'الأقمار', 'ترتيب وتسمية الأقمار', AppTheme.cyan),
+    ],
+  ),
+  (
+    'القنوات والترددات',
+    [
+      _ToolInfo(
+          EditorTool.cleaner, Icons.cleaning_services_rounded, 'تنظيف القنوات', 'قنوات تجريبية ومخلّة', AppTheme.rose),
+      _ToolInfo(EditorTool.favorites, Icons.star_rounded, 'مفضلة تلقائية', 'كل قناة في مجموعة نوعها', AppTheme.amber),
+      _ToolInfo(EditorTool.transponders, Icons.settings_input_antenna_rounded, 'ترددات ناقصة',
+          'من الإنترنت أو تكتبها بنفسك', AppTheme.green),
+      _ToolInfo(EditorTool.masterList, Icons.playlist_add_check_rounded, 'قائمتي الأساسية', 'جهّز ترتيبك المفضل',
+          AppTheme.violet),
+      _ToolInfo(EditorTool.onlineData, Icons.cloud_sync_rounded, 'تحديث البيانات', 'أسماء عربية وترددات النايل سات',
+          AppTheme.cyan),
+    ],
+  ),
+];
+
+/// Grid of all tools; returns the one picked.
+Future<EditorTool?> showToolsHub(BuildContext context, {required bool favoritesSupported}) {
+  return showModalBottomSheet<EditorTool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.75,
+      maxChildSize: 0.95,
+      minChildSize: 0.4,
+      builder: (ctx, scroll) => ListView(
+        controller: scroll,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        children: [
+          const Text('كل الأدوات', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text('أي تغيير تقدر ترجّعه من الرسالة اللي بتظهر تحت.', style: TextStyle(color: Theme.of(ctx).hintColor)),
+          for (final (title, tools) in _sections) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
+              child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            ),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.55,
+              children: [
+                for (final t in tools)
+                  _HubTile(
+                    info: t,
+                    enabled: t.tool != EditorTool.favorites || favoritesSupported,
+                    onTap: () => Navigator.pop(ctx, t.tool),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class _HubTile extends StatelessWidget {
+  final _ToolInfo info;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _HubTile({required this.info, required this.enabled, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: Card(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.toolGradient(info.color),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(info.icon, color: Colors.white, size: 22),
+                ),
+                const Spacer(),
+                Text(info.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                Text(
+                  enabled ? info.hint : 'النوع ده من الملفات مالوش مفضلة',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Confirms a name style; for elongation also asks the target length.
+/// Returns the target length (0 for the other styles) or null.
+Future<int?> askNameStyle(
+  BuildContext context,
+  NameStyle style, {
+  required int count,
+  required int maxChars,
+  required String sample,
+}) {
+  var target = (maxChars < 16 ? maxChars : 16).toDouble();
+  final min = 8.0 > maxChars ? maxChars.toDouble() : 8.0;
+  final (title, body) = switch (style) {
+    NameStyle.elongate => (
+        'مطّ الأسماء العربي',
+        'بنضيف كشيدة بين الحروف اللي بتتوصل (زي «الجـــزيرة») لحد ما الاسم يوصل للطول اللي تختاره.'
+      ),
+    NameStyle.removeElongation => (
+        'شيل المطّ',
+        'بنشيل الكشيدة («الجـــزيرة» ← «الجزيرة») والمسافات الزيادة من الأسماء.'
+      ),
+    NameStyle.clean => (
+        'تظبيط الأسماء',
+        'بنشيل المسافات الزيادة والحروف اللي مش بتظهر، ونحوّل الحروف الفارسي لعربي، '
+            'والأسماء الإنجليزي الكابيتال تبقى أول حرف كبير بس.'
+      ),
+  };
+  return showDialog<int>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) {
+        final preview = switch (style) {
+          NameStyle.elongate => NameStyler.elongate(sample, target.round(), max: maxChars),
+          NameStyle.removeElongation => NameStyler.removeElongation(sample),
+          NameStyle.clean => NameStyler.clean(sample),
+        };
+        return AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(body, style: const TextStyle(height: 1.6)),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Theme.of(ctx).colorScheme.primaryContainer.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  children: [
+                    Text(sample, style: TextStyle(color: Theme.of(ctx).hintColor)),
+                    const Icon(Icons.arrow_downward_rounded, size: 18),
+                    Text(preview, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                  ],
+                ),
+              ),
+              if (style == NameStyle.elongate) ...[
+                const SizedBox(height: 10),
+                Text('طول الاسم: ${target.round()} حرف'),
+                Slider(
+                  value: target,
+                  min: min,
+                  max: maxChars.toDouble(),
+                  divisions: (maxChars - min).round().clamp(1, 40),
+                  onChanged: (v) => setLocal(() => target = v),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Text('هيتطبّق على $count قناة ظاهرة دلوقتي.', style: TextStyle(color: Theme.of(ctx).hintColor)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, style == NameStyle.elongate ? target.round() : 0),
+              child: const Text('طبّق'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// Lets the user order and pick categories; returns the chosen order.
+Future<List<String>?> askCategoryOrder(BuildContext context, List<Channel> channels) {
+  final counts = ChannelCategories.counts(channels);
+  final order = [...ChannelCategories.all];
+  final on = {for (final c in order) c.id: (counts[c.id] ?? 0) > 0};
+  return showModalBottomSheet<List<String>>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Text('رتّب حسب النوع', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Text(
+                  'اسحب الأنواع بالترتيب اللي يعجبك. القنوات اللي مالهاش نوع بتفضل بترتيبها في الآخر '
+                  '(${counts[''] ?? 0} قناة).',
+                  style: TextStyle(color: Theme.of(ctx).hintColor, height: 1.5),
+                ),
+              ),
+              Flexible(
+                child: ReorderableListView(
+                  shrinkWrap: true,
+                  buildDefaultDragHandles: false,
+                  onReorder: (a, b) => setLocal(() {
+                    if (b > a) b--;
+                    order.insert(b, order.removeAt(a));
+                  }),
+                  children: [
+                    for (var i = 0; i < order.length; i++)
+                      CheckboxListTile(
+                        key: ValueKey(order[i].id),
+                        value: on[order[i].id],
+                        onChanged: (v) => setLocal(() => on[order[i].id] = v ?? false),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(order[i].label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('${counts[order[i].id] ?? 0} قناة'),
+                        secondary: ReorderableDragStartListener(
+                          index: i,
+                          child: const Icon(Icons.drag_indicator_rounded),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.pop(ctx, [
+                    for (final c in order)
+                      if (on[c.id] == true) c.id,
+                  ]),
+                  icon: const Icon(Icons.sort_rounded),
+                  label: const Text('رتّب'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Explains the automatic favourites; returns whether to replace old groups.
+Future<bool?> askFavorites(BuildContext context, List<String> groupNames) {
+  var replace = false;
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        icon: const Icon(Icons.star_rounded, color: AppTheme.amber, size: 40),
+        title: const Text('مفضلة تلقائية'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'كل قناة نعرف نوعها هتتحط في مجموعة المفضلة بتاعته في الرسيفر:',
+              style: TextStyle(height: 1.6),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [for (final g in groupNames) Chip(label: Text(g), visualDensity: VisualDensity.compact)],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: replace,
+              onChanged: (v) => setLocal(() => replace = v),
+              title: const Text('امسح المفضلة القديمة الأول'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, replace), child: const Text('طبّق')),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Shows the reference file; returns whether names are copied too.
+Future<bool?> askMatchFile(BuildContext context, ReceiverDatabase ref) {
+  var copyNames = false;
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        icon: const Icon(Icons.compare_arrows_rounded, color: AppTheme.violet, size: 40),
+        title: const Text('رتّب زي الملف ده'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(ref.sourceFileName,
+                textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text('${ref.formatLabel}\n${ref.tvChannels.length} تلفزيون • ${ref.radioChannels.length} راديو',
+                style: TextStyle(color: Theme.of(ctx).hintColor, height: 1.5)),
+            const SizedBox(height: 10),
+            const Text(
+              'بنلاقي كل قناة بالتردد ورقم الخدمة، ولو مالقيناش بالاسم (حتى لو واحد عربي والتاني إنجليزي). '
+              'القنوات اللي مالهاش مقابل بتفضل في الآخر.',
+              style: TextStyle(height: 1.6),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: copyNames,
+              onChanged: (v) => setLocal(() => copyNames = v),
+              title: const Text('وخد الأسماء كمان'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, copyNames), child: const Text('رتّب')),
+        ],
+      ),
+    ),
+  );
+}
