@@ -65,6 +65,10 @@ class Channel {
   final int originalNamePrefix;
   final Map<String, dynamic>? extraJson;
 
+  /// Favourite groups as a bit mask (bit 0 = group 1) for formats that
+  /// store one ([FavoriteGroupsFormat]); null elsewhere.
+  int? favoriteMask;
+
   Channel({
     required this.originalIndex,
     required this.name,
@@ -80,6 +84,7 @@ class Channel {
     Uint8List? rawTracksPayload,
     this.originalNamePrefix = 0x06,
     this.extraJson,
+    this.favoriteMask,
   }) : rawTracksPayload = rawTracksPayload ?? Uint8List(0);
 }
 
@@ -180,4 +185,17 @@ abstract class ReceiverFormatPlugin {
   bool canParse(Uint8List bytes);
   ReceiverDatabase parse(Uint8List bytes, {required String fileName});
   Uint8List export(ReceiverDatabase db);
+}
+
+/// Formats that keep favourite groups as a per-channel bit mask.
+abstract class FavoriteGroupsFormat {
+  /// Names of the groups, bit 0 first, as the receiver menu usually shows them.
+  List<String> get favoriteGroupNames;
+}
+
+/// Formats that can take new transponders (the receiver then finds their
+/// channels with a scan).
+abstract class TransponderAddingFormat {
+  /// Appends a transponder for satellite [satId] to [db] and returns it.
+  Transponder addTransponder(ReceiverDatabase db, int satId, int frequencyMhz, int symbolRate, Polarity polarity);
 }

@@ -70,7 +70,7 @@ class Db15Layout {
 /// docs/formats/sunplus-db15.md). Only the record sizes seen in those files
 /// are accepted first, and the content must confirm the layout (≥ 97 % of
 /// transponders and channels plausible).
-class SunplusDb15sParser implements ReceiverFormatPlugin {
+class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, TransponderAddingFormat {
   static const int _headerSize = 24;
   static const double _minScore = 0.97;
 
@@ -88,6 +88,9 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
 
   /// Combo builds whose channel table mixes 112-byte and 92-byte records.
   static const Db15Layout mixedCombo = Db15Layout(32, 52, 112, combo: true, mixed: true);
+
+  @override
+  List<String> get favoriteGroupNames => const ['أخبار', 'علوم', 'رياضة', 'أفلام', 'أطفال', 'موسيقى', 'موضة', 'اقتصاد'];
 
   @override
   String get formatId => 'sunplus_db15s';
@@ -281,6 +284,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
         isRadio: isRadio,
         rawRecord: raw,
         originalNamePrefix: nameBytes.isEmpty ? 0 : nameBytes[0],
+        favoriteMask: raw[body + 8],
       );
       (isRadio ? radioChannels : tvChannels).add(ch);
       offset += size;
@@ -328,7 +332,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
       out.add(t.rawRecord);
     }
     for (final ch in [...db.tvChannels, ...db.radioChannels]) {
-      out.add(_patchChannelName(ch, recordLayout(ch, l), style));
+      out.add(_patchFavorites(_patchChannelName(ch, recordLayout(ch, l), style), ch, recordLayout(ch, l)));
     }
     out.add(db.rawTailSection);
     return out.toBytes();
@@ -357,6 +361,51 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     }
     out.setRange(l.chNameOff, l.chNameOff + enc.length, enc);
     if (l.confirmed) out[l.chBody + 10] |= 0x20; // "name edited by the user"
+    return out;
+  }
+
+  /// New transponder: a copy of one of the satellite's transponders (any one
+  /// when it has none) with frequency, symbol rate, polarity, satellite and a
+  /// new id written at the verified offsets, and its name field cleared.
+  /// Appended at the end, so channel references stay valid.
+  @override
+  Transponder addTransponder(ReceiverDatabase db, int satId, int frequencyMhz, int symbolRate, Polarity polarity) {
+    final l = db.formatMeta['layout'] as Db15Layout;
+    if (db.transponders.isEmpty) throw StateError('no template transponder');
+    final template = db.transponders.lastWhere((t) => t.satId == satId, orElse: () => db.transponders.last);
+    final rec = Uint8List.fromList(template.rawRecord);
+    final bd = ByteData.sublistView(rec);
+    final idOff = l.combo ? l.tpCore : l.tpCore + 6;
+    var maxId = 0;
+    for (final t in db.transponders) {
+      final v = _u16(t.rawRecord, idOff);
+      if (v > maxId) maxId = v;
+    }
+    if (l.tpCore >= 16) rec.fillRange(l.tpCore - 16, l.tpCore, 0); // 16-byte name before the fields
+    bd.setUint16(l.tpFreq, frequencyMhz, Endian.little);
+    bd.setUint16(l.tpSr, symbolRate, Endian.little);
+    bd.setUint16(l.tpSat, satId < 0 ? 0 : satId, Endian.little);
+    bd.setUint16(idOff, (maxId + 1) & 0xFFFF, Endian.little);
+    rec[l.tpPol] = polarity == Polarity.horizontal ? 1 : 0;
+    final tp = Transponder(
+      id: db.transponders.length,
+      satId: satId,
+      frequencyMhz: frequencyMhz,
+      symbolRate: symbolRate,
+      polarity: polarity,
+      flags: rec[l.tpPol],
+      rawRecord: rec,
+    );
+    db.transponders.add(tp);
+    return tp;
+  }
+
+  /// Favourite groups byte (body + 8), written only when it changed.
+  Uint8List _patchFavorites(Uint8List rec, Channel ch, Db15Layout l) {
+    final mask = ch.favoriteMask;
+    if (mask == null || rec[l.chBody + 8] == (mask & 0xFF)) return rec;
+    final out = identical(rec, ch.rawRecord) ? Uint8List.fromList(rec) : rec;
+    out[l.chBody + 8] = mask & 0xFF;
     return out;
   }
 
