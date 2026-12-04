@@ -15,7 +15,8 @@ class DvbText {
     final rest = bytes.sublist(1);
     String text;
     if (first == 0x02) {
-      text = Iso88596Codec.decode(rest);
+      // NET-1TN-LED builds put UTF-8 after the Arabic selector.
+      text = isUtf8Arabic(rest) ? utf8.decode(_wholeUtf8(rest)) : Iso88596Codec.decode(rest);
     } else if (first >= 0x01 && first <= 0x0B) {
       text = latin1.decode(rest.map((b) => b & 0xFF).toList());
     } else if (first == 0x10 && bytes.length >= 3) {
@@ -55,6 +56,43 @@ class DvbText {
     return Uint8List.fromList(rec.sublist(start, e));
   }
 
+  /// Valid UTF-8 (a character cut by the field end is allowed) with Arabic.
+  static bool isUtf8Arabic(List<int> bytes) {
+    try {
+      return containsArabic(utf8.decode(_wholeUtf8(bytes)));
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// [bytes] without a multi-byte character cut by the end of the field.
+  static List<int> _wholeUtf8(List<int> bytes) {
+    var end = bytes.length;
+    var back = 0;
+    while (back < 3 && end - back - 1 >= 0 && (bytes[end - back - 1] & 0xC0) == 0x80) {
+      back++;
+    }
+    final i = end - back - 1;
+    if (i >= 0 && bytes[i] >= 0xC0) {
+      final need = bytes[i] >= 0xF0 ? 4 : (bytes[i] >= 0xE0 ? 3 : 2);
+      if (back + 1 < need) end = i;
+    }
+    return bytes.sublist(0, end);
+  }
+
+  /// [enc] shortened to [max] bytes without splitting a UTF-8 character.
+  static Uint8List cut(Uint8List enc, int max) {
+    if (enc.length <= max) return enc;
+    var end = max;
+    final utf8Text = enc.any((b) => b >= 0xC0) && isUtf8Arabic(enc.first == 0x02 ? enc.sublist(1) : enc);
+    if (utf8Text) {
+      while (end > 0 && (enc[end] & 0xC0) == 0x80) {
+        end--;
+      }
+    }
+    return enc.sublist(0, end);
+  }
+
   static String _utf8OrLatin1(List<int> bytes) {
     try {
       return utf8.decode(bytes);
@@ -87,9 +125,11 @@ class DvbText {
   }
 
   /// Bytes for [name]: Latin keeps an existing single-byte table marker,
-  /// Arabic is 0x02 + ISO-8859-6 (as the receivers write it).
-  static Uint8List encode(String name, {int? originalMarker}) {
+  /// Arabic is 0x02 + ISO-8859-6 (as most receivers write it), or UTF-8
+  /// ([utf8Arabic], with 0x02 first when [utf8Marker]) for builds that use it.
+  static Uint8List encode(String name, {int? originalMarker, bool utf8Arabic = false, bool utf8Marker = false}) {
     if (containsArabic(name)) {
+      if (utf8Arabic) return Uint8List.fromList([if (utf8Marker) 0x02, ...utf8.encode(name)]);
       return Uint8List.fromList([0x02, ...Iso88596Codec.encode(name)]);
     }
     final body = [for (final c in name.codeUnits) c < 0x80 ? c : 0x3F];

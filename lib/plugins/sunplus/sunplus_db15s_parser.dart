@@ -12,10 +12,29 @@ class Db15Layout {
   final int chSz;
   final bool combo;
 
+  /// Bytes between the 24-byte header and the satellite table (Combo
+  /// 16M builds with 36-byte transponders keep 4 there).
+  final int satGap;
+
+  /// Combo builds that mix 112-byte Combo records with 92-byte standard ones
+  /// (each record says which it is by where its kind byte sits).
+  final bool mixed;
+
   /// Seen in the analysed reference files (others are a last-resort guess).
   final bool known;
 
-  const Db15Layout(this.satSz, this.tpSz, this.chSz, {this.combo = false, this.known = true});
+  const Db15Layout(
+    this.satSz,
+    this.tpSz,
+    this.chSz, {
+    this.combo = false,
+    this.satGap = 0,
+    this.mixed = false,
+    this.known = true,
+  });
+
+  /// Layout of the 92-byte standard records inside a [mixed] file.
+  Db15Layout get standardRecord => Db15Layout(satSz, tpSz, 92, satGap: satGap);
 
   /// Transponder fields start after an optional 16-byte name.
   int get tpCore => combo ? tpSz - 36 : (tpSz >= 32 ? 16 : (tpSz == 20 ? 4 : 0));
@@ -40,7 +59,7 @@ class Db15Layout {
   bool get confirmed => !combo && satSz == 36 && tpSz == 36 && (chSz == 92 || chSz == 104);
 
   @override
-  String toString() => '${combo ? 'Combo ' : ''}$satSz/$tpSz/$chSz';
+  String toString() => '${combo ? 'Combo ' : ''}$satSz${satGap > 0 ? '+$satGap' : ''}/$tpSz/$chSz${mixed ? '+92' : ''}';
 }
 
 /// Sunplus "db15" (.bin) channel databases: Daqi/Dakki, Vanilla HSP V1–V3,
@@ -58,12 +77,17 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
   static final List<Db15Layout> knownLayouts = [
     for (final s in [36, 32])
       for (final t in [36, 32, 20, 16])
-        for (final c in [92, 88, 96, 100, 104]) Db15Layout(s, t, c),
+        for (final c in [92, 88, 96, 100, 104, 120]) Db15Layout(s, t, c),
     const Db15Layout(32, 52, 108, combo: true), // Combo 4M
     const Db15Layout(32, 52, 112, combo: true), // Combo 8M
+    const Db15Layout(32, 52, 116, combo: true), // Combo 8M (newer)
     const Db15Layout(32, 36, 112, combo: true), // Combo 16M Multistream
+    const Db15Layout(32, 36, 112, combo: true, satGap: 4), // Combo 16M (4 bytes before the satellites)
     const Db15Layout(36, 52, 148, combo: true), // Combo2517
   ];
+
+  /// Combo builds whose channel table mixes 112-byte and 92-byte records.
+  static const Db15Layout mixedCombo = Db15Layout(32, 52, 112, combo: true, mixed: true);
 
   @override
   String get formatId => 'sunplus_db15s';
@@ -97,7 +121,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
   /// channels (TV/radio kind byte, valid transponder) that fit [l].
   static double _score(Uint8List d, Db15Layout l, int sats, int tps, int tv, int radio) {
     var ok = 0, n = 0;
-    final tp0 = _headerSize + l.satSz * sats;
+    final tp0 = _headerSize + l.satGap + l.satSz * sats;
     for (var i = 0; i < tps; i++) {
       final o = tp0 + l.tpSz * i;
       final f = _u16(d, o + l.tpFreq);
@@ -123,7 +147,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     var ambiguous = false;
 
     void consider(Db15Layout l, int tail) {
-      final size = _headerSize + l.satSz * sats + l.tpSz * tps + l.chSz * total + tail;
+      final size = _headerSize + l.satGap + l.satSz * sats + l.tpSz * tps + l.chSz * total + tail;
       if (size != d.length) return;
       final s = _score(d, l, sats, tps, tv, radio);
       if (s < _minScore) return;
@@ -143,6 +167,9 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
         consider(l, tail);
       }
       if (bestLayout != null) break;
+    }
+    if (bestLayout == null && mixedRecordSizes(d, mixedCombo, sats, tps, tv, radio) != null) {
+      if (_score(d, mixedCombo, sats, tps, 0, 0) >= _minScore) bestLayout = mixedCombo;
     }
     if (bestLayout == null) {
       // Unknown build: standard field map with any plausible record sizes.
@@ -169,6 +196,31 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     return (l, bestTail);
   }
 
+  /// Record sizes of a [Db15Layout.mixed] channel table, or null when a
+  /// record is unclear or the records do not end exactly at the file end.
+  static List<int>? mixedRecordSizes(Uint8List d, Db15Layout l, int sats, int tps, int tv, int radio) {
+    var p = _headerSize + l.satGap + l.satSz * sats + l.tpSz * tps;
+    final sizes = <int>[];
+    var combo = 0;
+    for (var k = 0; k < tv + radio; k++) {
+      final kind = k < tv ? 1 : 2;
+      if (p + 92 > d.length) return null;
+      final asCombo = p + l.chSz <= d.length && d[p + 41] == kind && _u16(d, p + 44) < tps;
+      final asStandard = d[p + 1] == kind && _u16(d, p + 44) < tps;
+      if (asCombo == asStandard) return null;
+      final size = asCombo ? l.chSz : 92;
+      if (asCombo) combo++;
+      sizes.add(size);
+      p += size;
+    }
+    if (p != d.length || combo == 0 || combo == sizes.length) return null;
+    return sizes;
+  }
+
+  /// Field map of one channel record ([Db15Layout.mixed] files hold both kinds).
+  static Db15Layout recordLayout(Channel ch, Db15Layout l) =>
+      l.mixed && ch.rawRecord.length != l.chSz ? l.standardRecord : l;
+
   @override
   ReceiverDatabase parse(Uint8List bytes, {required String fileName}) {
     final bd = ByteData.sublistView(bytes);
@@ -180,7 +232,8 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
       throw const FormatException('أرقام الهيدر في ملف Sunplus مش منطقية.');
     }
     final (l, tailSz) = detectLayout(bytes, satCount, tpCount, tvCount, radioCount);
-    var offset = _headerSize;
+    final sizes = l.mixed ? mixedRecordSizes(bytes, l, satCount, tpCount, tvCount, radioCount)! : null;
+    var offset = _headerSize + l.satGap;
 
     final satellites = <Satellite>[];
     for (var i = 0; i < satCount; i++) {
@@ -208,10 +261,14 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
 
     final tvChannels = <Channel>[];
     final radioChannels = <Channel>[];
+    final arabicStyle = _ArabicStyle();
     for (var i = 0; i < tvCount + radioCount; i++) {
-      final raw = Uint8List.fromList(bytes.sublist(offset, offset + l.chSz));
-      final body = l.chBody;
-      final nameBytes = DvbText.fieldBytes(raw, l.chNameOff, l.chNameLen);
+      final size = sizes?[i] ?? l.chSz;
+      final raw = Uint8List.fromList(bytes.sublist(offset, offset + size));
+      final rl = size == l.chSz ? l : l.standardRecord;
+      final body = rl.chBody;
+      final nameBytes = DvbText.fieldBytes(raw, rl.chNameOff, rl.chNameLen);
+      arabicStyle.add(nameBytes);
       final isRadio = i >= tvCount;
       final ch = Channel(
         originalIndex: i,
@@ -226,20 +283,28 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
         originalNamePrefix: nameBytes.isEmpty ? 0 : nameBytes[0],
       );
       (isRadio ? radioChannels : tvChannels).add(ch);
-      offset += l.chSz;
+      offset += size;
     }
 
     return ReceiverDatabase(
       formatId: formatId,
       formatLabel: 'Sunplus db15 ($l${l.known ? '' : '، غير مؤكد'})',
       sourceFileName: fileName,
-      rawFileHeader: Uint8List.fromList(bytes.sublist(0, _headerSize)),
+      rawFileHeader: Uint8List.fromList(bytes.sublist(0, _headerSize + l.satGap)),
       satellites: satellites,
       transponders: transponders,
       tvChannels: tvChannels,
       radioChannels: radioChannels,
       rawTailSection: Uint8List.fromList(bytes.sublist(offset)),
-      formatMeta: {'layout': l, 'satSz': l.satSz, 'tpSz': l.tpSz, 'chSz': l.chSz, 'tailSz': tailSz},
+      formatMeta: {
+        'layout': l,
+        'satSz': l.satSz,
+        'tpSz': l.tpSz,
+        'chSz': l.chSz,
+        'tailSz': tailSz,
+        'arabicUtf8': arabicStyle.utf8,
+        'utf8Marker': arabicStyle.utf8Marker,
+      },
     );
   }
 
@@ -255,14 +320,15 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     hbd.setUint32(20, db.satellites.length, Endian.little);
     out.add(hdr);
 
+    final style = _ArabicStyle.of(db);
     for (final s in db.satellites) {
-      out.add(_patchSatName(s));
+      out.add(_patchSatName(s, style));
     }
     for (final t in db.transponders) {
       out.add(t.rawRecord);
     }
     for (final ch in [...db.tvChannels, ...db.radioChannels]) {
-      out.add(_patchChannelName(ch, l));
+      out.add(_patchChannelName(ch, recordLayout(ch, l), style));
     }
     out.add(db.rawTailSection);
     return out.toBytes();
@@ -271,13 +337,20 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
   /// Original record when the name is unchanged; otherwise only the old and
   /// new name bytes are rewritten (some builds keep a channel number right
   /// after a short name, which must survive).
-  Uint8List _patchChannelName(Channel ch, Db15Layout l) {
+  Uint8List _patchChannelName(Channel ch, Db15Layout l, _ArabicStyle style) {
     final rec = ch.rawRecord;
     final old = DvbText.fieldBytes(rec, l.chNameOff, l.chNameLen);
     if (ch.name == DvbText.decode(old).trimRight()) return rec;
     final out = Uint8List.fromList(rec);
-    var enc = DvbText.encode(ch.name, originalMarker: old.isEmpty ? null : old[0]);
-    if (enc.length > l.maxNameBytes) enc = enc.sublist(0, l.maxNameBytes);
+    final enc = DvbText.cut(
+      DvbText.encode(
+        ch.name,
+        originalMarker: old.isEmpty ? null : old[0],
+        utf8Arabic: style.utf8,
+        utf8Marker: style.utf8Marker,
+      ),
+      l.maxNameBytes,
+    );
     final clear = old.length > enc.length ? old.length : enc.length;
     for (var i = 0; i < clear && i < l.chNameLen; i++) {
       out[l.chNameOff + i] = 0;
@@ -298,7 +371,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     return (raw[0] & 0x10) != 0 ? -tenths / 10 : tenths / 10;
   }
 
-  Uint8List _patchSatName(Satellite s) {
+  Uint8List _patchSatName(Satellite s, _ArabicStyle style) {
     final name = s.name.trim();
     if (s.rawBytes.length < _satNameStart + _satNameField || name == _satName(s.rawBytes)) {
       return s.rawBytes;
@@ -306,7 +379,9 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     final rec = Uint8List.fromList(s.rawBytes);
     final List<int> enc;
     final body = Iso88596Codec.encode(name);
-    if (containsArabic(name)) {
+    if (containsArabic(name) && style.utf8) {
+      enc = DvbText.cut(DvbText.encode(name, utf8Arabic: true, utf8Marker: style.utf8Marker), _satNameField);
+    } else if (containsArabic(name)) {
       final max = maxSatelliteNameChars - 1;
       enc = [0x02, ...(body.length > max ? body.sublist(0, max) : body)];
     } else {
@@ -315,4 +390,38 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     writeTextField(rec, _satNameStart, _satNameField, enc);
     return rec;
   }
+}
+
+/// How a file stores Arabic names: most builds use 0x02 + ISO-8859-6, the
+/// NET-1TN-LED builds plain UTF-8 (sometimes after 0x02). New names follow
+/// the file, so the receiver shows them the same way as its own names.
+class _ArabicStyle {
+  var _iso = 0, _utf8 = 0, _utf8Marked = 0;
+
+  _ArabicStyle();
+
+  factory _ArabicStyle.of(ReceiverDatabase db) {
+    final s = _ArabicStyle();
+    if (db.formatMeta['arabicUtf8'] == true) {
+      s._utf8 = 1;
+      if (db.formatMeta['utf8Marker'] == true) s._utf8Marked = 1;
+    }
+    return s;
+  }
+
+  void add(List<int> name) {
+    if (name.isEmpty) return;
+    final marked = name[0] == 0x02;
+    final text = marked ? name.sublist(1) : name;
+    if (!text.any((b) => b >= 0x80)) return;
+    if (DvbText.isUtf8Arabic(text)) {
+      _utf8++;
+      if (marked) _utf8Marked++;
+    } else if (marked) {
+      _iso++;
+    }
+  }
+
+  bool get utf8 => _utf8 > _iso;
+  bool get utf8Marker => _utf8Marked * 2 > _utf8;
 }

@@ -27,6 +27,7 @@ Uint8List _db15(Db15Layout l, List<String> names, {int variant = 0x0153}) {
   hdr.setUint32(16, 0, Endian.little);
   hdr.setUint32(20, 1, Endian.little);
   b.add(hdr.buffer.asUint8List());
+  b.add(Uint8List(l.satGap));
 
   final sat = Uint8List(l.satSz)..setRange(4, 11, 'NILESAT'.codeUnits);
   b.add(sat);
@@ -77,7 +78,7 @@ void main() {
 
         db.tvChannels.first.name = 'قناة الجزيرة';
         final out = parser.export(db);
-        final ch0 = 24 + l.satSz + 2 * l.tpSz;
+        final ch0 = 24 + l.satGap + l.satSz + 2 * l.tpSz;
         final nameEnd = l.chNameOff + 'قناة الجزيرة'.length + 1;
         for (var i = 0; i < out.length; i++) {
           if (i >= ch0 + l.chNameOff && i < ch0 + nameEnd) continue;
