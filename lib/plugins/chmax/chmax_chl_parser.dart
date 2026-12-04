@@ -14,6 +14,12 @@ class ChmaxChlParser implements ReceiverFormatPlugin {
   int get maxNameChars => 64;
 
   @override
+  int get maxSatelliteNameChars => 32;
+
+  @override
+  bool get satelliteNameAllowsArabic => true;
+
+  @override
   bool canParse(Uint8List bytes) {
     if (bytes.length < 20) return false;
     final prefix = utf8.decode(bytes.sublist(0, 20), allowMalformed: true);

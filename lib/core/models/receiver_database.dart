@@ -8,11 +8,16 @@ class Satellite {
   final Uint8List rawBytes;
   final Map<String, dynamic>? extraJson;
 
+  /// Orbital position in degrees (east positive, west negative) when the file
+  /// records it; null otherwise.
+  final double? orbitalPosition;
+
   Satellite({
     required this.id,
     required this.name,
     required this.rawBytes,
     this.extraJson,
+    this.orbitalPosition,
   });
 }
 
@@ -166,6 +171,12 @@ abstract class ReceiverFormatPlugin {
 
   /// Longest channel name (in characters) this format can store.
   int get maxNameChars;
+
+  /// Longest satellite name export() can write (0 = renaming not supported).
+  int get maxSatelliteNameChars;
+
+  /// Whether satellite names may contain Arabic in this format.
+  bool get satelliteNameAllowsArabic;
   bool canParse(Uint8List bytes);
   ReceiverDatabase parse(Uint8List bytes, {required String fileName});
   Uint8List export(ReceiverDatabase db);

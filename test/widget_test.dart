@@ -1,4 +1,11 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sat_master_editor/core/models/receiver_database.dart';
+import 'package:sat_master_editor/plugins/chmax/chmax_chl_parser.dart';
+import 'package:sat_master_editor/ui/channel_editor_screen.dart';
+import 'package:sat_master_editor/ui/theme.dart';
 
 import 'package:sat_master_editor/main.dart';
 
@@ -10,5 +17,54 @@ void main() {
     expect(find.text('افتح ملف القنوات'), findsOneWidget);
     expect(find.text('قائمتي الأساسية'), findsOneWidget);
     expect(find.text('التحديث من الإنترنت'), findsOneWidget);
+  });
+
+  testWidgets('several channels can be selected and moved together', (tester) async {
+    final db = ReceiverDatabase(
+      formatId: 'chmax_chl_json',
+      formatLabel: 'Chmax',
+      sourceFileName: 'list.chl',
+      rawFileHeader: Uint8List(0),
+      satellites: [Satellite(id: 0, name: 'Nilesat', rawBytes: Uint8List(0))],
+      transponders: [],
+      tvChannels: [
+        for (final n in ['A1', 'B2', 'C3', 'D4'])
+          Channel(
+            originalIndex: 0,
+            name: n,
+            vpid: 1,
+            pcrPid: 1,
+            sid: 1,
+            pmtPid: 1,
+            tpId: 0,
+            isRadio: false,
+            rawRecord: Uint8List(0),
+          ),
+      ],
+      radioChannels: [],
+      rawTailSection: Uint8List(0),
+    );
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: ChannelEditorScreen(initialFile: (ChmaxChlParser(), db)),
+    ));
+    await tester.pump();
+
+    await tester.longPress(find.text('A1'));
+    await tester.pump();
+    await tester.tap(find.text('C3'));
+    await tester.pump();
+    expect(find.text('2 متحدّدة'), findsOneWidget);
+
+    await tester.tap(find.text('انقل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('لآخر القائمة'));
+    await tester.pumpAndSettle();
+
+    expect(db.tvChannels.map((c) => c.name), ['B2', 'D4', 'A1', 'C3']);
+    expect(find.text('2 متحدّدة'), findsNothing);
   });
 }

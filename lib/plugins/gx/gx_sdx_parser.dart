@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 import '../../core/codecs/arabic_codecs.dart';
+import '../../core/codecs/text_field.dart';
 import '../../core/models/receiver_database.dart';
 
 /// Supports ALL GX .sdx variants found in archive:
@@ -21,6 +22,16 @@ class GxSdxParser implements ReceiverFormatPlugin {
   /// export() caps the encoded name body at 30 bytes (single-byte codepage).
   @override
   int get maxNameChars => 30;
+
+  /// Satellite name: bytes 1..15 of the 28-byte record, kept Latin.
+  static const int _satNameStart = 1;
+  static const int _satNameField = 15;
+
+  @override
+  int get maxSatelliteNameChars => _satNameField - 1;
+
+  @override
+  bool get satelliteNameAllowsArabic => false;
 
   @override
   bool canParse(Uint8List bytes) {
@@ -51,7 +62,7 @@ class GxSdxParser implements ReceiverFormatPlugin {
       final rawSat = Uint8List.fromList(
         decompressed.sublist(offset, offset + _satRecordSize),
       );
-      final name = Windows1256Codec.decode(rawSat.sublist(1, 16)).trim();
+      final name = _satName(rawSat);
       satellites.add(Satellite(id: i, name: name, rawBytes: rawSat));
       offset += _satRecordSize;
     }
@@ -178,7 +189,7 @@ class GxSdxParser implements ReceiverFormatPlugin {
   Uint8List export(ReceiverDatabase db) {
     final payload = BytesBuilder(copy: false);
     for (final s in db.satellites) {
-      payload.add(s.rawBytes);
+      payload.add(_patchSatName(s));
     }
     for (final t in db.transponders) {
       payload.add(t.rawRecord);
@@ -225,6 +236,27 @@ class GxSdxParser implements ReceiverFormatPlugin {
   }
 
   int _align4(int n) => (n + 3) & ~3;
+
+  String _satName(Uint8List rawSat) =>
+      Windows1256Codec.decode(rawSat.sublist(_satNameStart, _satNameStart + _satNameField)).trim();
+
+  /// Original record when the name is unchanged; otherwise only the name
+  /// bytes are rewritten.
+  Uint8List _patchSatName(Satellite s) {
+    final name = s.name.trim();
+    if (s.rawBytes.length < _satNameStart + _satNameField || name == _satName(s.rawBytes)) {
+      return s.rawBytes;
+    }
+    final rec = Uint8List.fromList(s.rawBytes);
+    final enc = Windows1256Codec.encode(name);
+    writeTextField(
+      rec,
+      _satNameStart,
+      _satNameField,
+      enc.length > maxSatelliteNameChars ? enc.sublist(0, maxSatelliteNameChars) : enc,
+    );
+    return rec;
+  }
 }
 
 /// Replaces satellite references that point outside the satellite table with -1

@@ -1,5 +1,6 @@
 import '../codecs/arabic_codecs.dart';
 import '../models/receiver_database.dart';
+import 'transliterator.dart';
 
 /// One channel in the dictionary: its Latin spellings and Arabic names
 /// (any order; the longest name that fits is chosen).
@@ -99,18 +100,22 @@ class ArabizeProposal {
   final String newName;
   final String? satelliteName;
 
+  /// Spelled out letter by letter (not in the dictionary): worth a look.
+  final bool approximate;
+
   const ArabizeProposal({
     required this.channel,
     required this.oldName,
     required this.newName,
     this.satelliteName,
+    this.approximate = false,
   });
 }
 
 class ArabizeReport {
   final List<ArabizeProposal> proposals;
 
-  /// Latin names with no dictionary entry.
+  /// Latin names that could not be arabized.
   final List<Channel> notFound;
 
   /// Channels already carrying the chosen Arabic name.
@@ -146,11 +151,14 @@ class Arabizer {
   ///
   /// [satelliteIds] null = every satellite; otherwise only channels on these
   /// satellites ([unknownSatelliteId] selects channels without one).
+  /// [transliterateUnknown]: names missing from the dictionary get an
+  /// approximate Arabic spelling (flagged [ArabizeProposal.approximate]).
   ArabizeReport propose({
     required ReceiverDatabase db,
     required int maxLength,
     Set<int>? satelliteIds,
     bool includeRadio = true,
+    bool transliterateUnknown = false,
   }) {
     final proposals = <ArabizeProposal>[];
     final notFound = <Channel>[];
@@ -162,7 +170,12 @@ class Arabizer {
       if (satelliteIds != null && !satelliteIds.contains(sat?.id ?? unknownSatelliteId)) {
         continue;
       }
-      final newName = arabicNameFor(ch.name, maxLength);
+      var newName = arabicNameFor(ch.name, maxLength);
+      var approximate = false;
+      if (newName == null && transliterateUnknown) {
+        newName = approximateNameFor(ch.name, maxLength);
+        approximate = newName != null;
+      }
       if (newName == null) {
         if (!containsArabic(ch.name)) notFound.add(ch);
         continue;
@@ -176,6 +189,7 @@ class Arabizer {
         oldName: ch.name,
         newName: newName,
         satelliteName: sat?.name,
+        approximate: approximate,
       ));
     }
     return ArabizeReport(
@@ -218,6 +232,16 @@ class Arabizer {
       }
     }
     return null;
+  }
+
+  /// Approximate Arabic spelling of a Latin name (quality tag kept when it
+  /// fits), or null for Arabic names and names without letters.
+  String? approximateNameFor(String name, int maxLength) {
+    final (core, quality) = _splitQuality(name);
+    final ar = const Transliterator().transliterate(core);
+    if (ar == null) return null;
+    final withTag = quality.isEmpty ? ar : '$ar $quality';
+    return shortenName(withTag.length <= maxLength ? withTag : ar, maxLength);
   }
 
   /// Removes HD/FHD/4K/SD... words; returns (name without them, tag to keep).
