@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "updated": "2026-12-04",
   "notes": "en = Latin names as they appear in receiver files (spaces, dashes and case are ignored when matching). ar = Arabic names from shortest to longest; the app picks the longest one that fits the chosen maximum length. A trailing number and HD/FHD/4K are handled automatically (\"SSC 3 HD\" uses the \"SSC\" entry).",
   "channels": [
@@ -232,6 +232,10 @@
     {"en": ["Mody Kids"], "ar": ["مودي كيدز"]},
     {"en": ["Koogi", "Koogi TV"], "ar": ["كوجي"]},
     {"en": ["Al Hayah Cinema"], "ar": ["الحياة سينما"]},
-    {"en": ["Nile Sport 2"], "ar": ["نايل سبورت 2"]}
+    {"en": ["Nile Sport 2"], "ar": ["نايل سبورت 2"]},
+    {"en": ["Al Fath Sonnah", "Al Fath Sonna", "Alfath Sonnah", "Al Fath Sunnah"], "ar": ["الفتح السنة", "قناة الفتح السنة"]},
+    {"en": ["Sharjah Quran", "Sharjah Holy Quran"], "ar": ["الشارقة للقرآن", "قناة الشارقة للقرآن"]},
+    {"en": ["Qatar Quran"], "ar": ["قطر للقرآن"]},
+    {"en": ["Azhari", "Al Azhari", "Alazhari"], "ar": ["الأزهري", "قناة الأزهري"]}
   ]
 }

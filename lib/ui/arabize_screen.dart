@@ -8,6 +8,7 @@ import '../core/data/app_data_service.dart';
 import '../core/models/receiver_database.dart';
 import '../core/satellites/satellite_groups.dart';
 import '../core/settings/app_settings.dart';
+import '../core/tools/learned_names.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -57,6 +58,7 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
   }
 
   Future<void> _init() async {
+    await LearnedNames.instance.ensureLoaded();
     try {
       final dict = await AppDataService.loadDictionary();
       final len = await AppSettings.getMaxNameLength();
@@ -104,12 +106,15 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
           includeRadio: _includeRadio,
           transliterateUnknown: _transliterate,
           onlineNames: online,
+          learnedNames: LearnedNames.instance.map,
         );
     var report = run(const {});
     if (_online) {
       // Names the dictionary does not know: look for their official Arabic name.
       final unknown = arabizer.namesToLookUp([
-        ...report.proposals.where((p) => p.source != ArabizeSource.dictionary).map((p) => p.channel),
+        ...report.proposals
+            .where((p) => p.source != ArabizeSource.dictionary && p.source != ArabizeSource.learned)
+            .map((p) => p.channel),
         ...report.notFound,
       ]).toList();
       if (unknown.isNotEmpty) {
@@ -365,6 +370,7 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
             ),
             subtitle: Text(
               'شيل علامة الصح من أي اسم مش عاجبك'
+              '${_count(report, ArabizeSource.learned, 'من أسماءك')}'
               '${_count(report, ArabizeSource.online, 'من الإنترنت')}'
               '${_count(report, ArabizeSource.meaning, 'مترجم بالمعنى')}'
               '${_count(report, ArabizeSource.sound, 'بالنطق')}'
@@ -481,6 +487,7 @@ class _SourceBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (text, color) = switch (source) {
       ArabizeSource.dictionary => ('', AppTheme.green),
+      ArabizeSource.learned => ('من أسماءك', AppTheme.pink),
       ArabizeSource.online => ('من الإنترنت', AppTheme.cyan),
       ArabizeSource.meaning => ('مترجم', AppTheme.violet),
       ArabizeSource.sound => ('نطق', AppTheme.amber),

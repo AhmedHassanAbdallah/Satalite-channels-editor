@@ -22,6 +22,10 @@ dependencies:
   archive: ^4.0.7
   workmanager: ^0.10.10
   flutter_local_notifications: ^22.3.3
+  geolocator: ^14.0.1
+  sensors_plus: ^7.1.1
+  url_launcher: ^6.3.3
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

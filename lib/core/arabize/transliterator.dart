@@ -85,6 +85,28 @@ class Transliterator {
 
   /// Arabic words written in Latin letters, back to Arabic.
   static const Map<String, String> arabicWords = {
+    // From the Sat Dish word list.
+    'fath': 'الفتح',
+    'fatih': 'الفتح',
+    'fatah': 'الفتح',
+    'rahmah': 'الرحمة',
+    'rahman': 'الرحمن',
+    'risala': 'الرسالة',
+    'risalah': 'الرسالة',
+    'sharja': 'الشارقة',
+    'sharqa': 'الشارقة',
+    'azhar': 'الأزهر',
+    'azhari': 'الأزهري',
+    'sonna': 'السنة',
+    'sonnah': 'السنة',
+    'hikma': 'الحكمة',
+    'hikmah': 'الحكمة',
+    'nur': 'نور',
+    'salam': 'السلام',
+    'salaam': 'السلام',
+    'amal': 'أمل',
+    'wafa': 'وفاء',
+    'wafaa': 'وفاء',
     'qahera': 'القاهرة',
     'kahera': 'القاهرة',
     'cairo': 'القاهرة',

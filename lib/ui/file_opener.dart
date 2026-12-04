@@ -1,15 +1,19 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/library/file_library.dart';
+import '../core/library/ready_files.dart';
 import '../core/models/receiver_database.dart';
 import '../plugins/registry.dart';
+import '../plugins/sunplus/sunplus_flash_dump.dart';
 import 'channel_editor_screen.dart';
+import 'editor_tools.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -56,8 +60,12 @@ Future<void> openChannelBytes(
   String name,
   Uint8List bytes, {
   String? saveKind = 'opened',
+  EditorTool? initialTool,
 }) async {
   final plugin = pluginForBytes(bytes);
+  if (plugin == null && SunplusFlashDump.looks(bytes)) {
+    return _openFlashDump(context, name, bytes, saveKind: saveKind);
+  }
   ReceiverDatabase? db;
   Object? error;
   if (plugin != null) {
@@ -96,8 +104,49 @@ Future<void> openChannelBytes(
   }
   if (!context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute(
-    builder: (_) => ChannelEditorScreen(plugin: plugin, db: db!),
+    builder: (_) => ChannelEditorScreen(plugin: plugin, db: db!, initialTool: initialTool),
   ));
+}
+
+/// A full flash read of a Sunplus receiver: its channel list is taken out as
+/// a normal db15 file (the dump itself is never changed).
+Future<void> _openFlashDump(BuildContext context, String name, Uint8List bytes, {String? saveKind}) async {
+  Uint8List db15;
+  try {
+    db15 = SunplusFlashDump.toDb15(bytes);
+  } on FormatException catch (e) {
+    await showFileReport(context, name, inspectFile(bytes),
+        error: e.message, onShare: () => shareFileBytes(context, name, bytes));
+    return;
+  }
+  if (!context.mounted) return;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: const Icon(Icons.memory_rounded, color: AppTheme.violet, size: 40),
+      title: const Text('نسخة فلاش كاملة'),
+      content: const Text(
+        'الملف ده قراية كاملة لفلاش رسيفر صن بلص (فيها السوفت كله). '
+        'طلّعنا منها قايمة القنوات في ملف قنوات عادي (db15) تقدر تعدّله وتحمّله من قايمة USB.\n\n'
+        'ماتكتبش نسخة الفلاش نفسها على الرسيفر، وخلّي معاك الأصلية.',
+        style: TextStyle(height: 1.6),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('افتح القنوات')),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  final base = name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : name;
+  await openChannelBytes(context, '${base}_channels.bin', db15, saveKind: saveKind);
+}
+
+/// "Merge files": pick the first file, then the editor asks for the second.
+Future<void> pickAndMerge(BuildContext context) async {
+  final picked = await pickChannelFile(context);
+  if (picked == null || !context.mounted) return;
+  await openChannelBytes(context, picked.$1, picked.$2, initialTool: EditorTool.merge);
 }
 
 /// Pick + open in one step.
@@ -112,10 +161,24 @@ Future<void> pickAndInspect(BuildContext context) async {
   final picked = await pickChannelFile(context);
   if (picked == null || !context.mounted) return;
   final report = inspectFile(picked.$2);
+  // A file published in «ready files» is named exactly (needs the internet).
+  String? match;
+  try {
+    final sha = sha256.convert(picked.$2).toString();
+    final files = await ReadyFilesCatalog().fetch().timeout(const Duration(seconds: 8));
+    for (final f in files) {
+      if (f.sha == sha) {
+        match = 'الملف ده نفس ملف «${f.title}» من «ملفات جاهزة»، مجموعة: ${f.group}';
+        break;
+      }
+    }
+  } catch (_) {}
+  if (!context.mounted) return;
   await showFileReport(
     context,
     picked.$1,
     report,
+    match: match,
     onOpen: report.supported ? () => openChannelBytes(context, picked.$1, picked.$2) : null,
   );
 }
@@ -126,6 +189,7 @@ Future<void> showFileReport(
   String name,
   FileReport report, {
   Object? error,
+  String? match,
   VoidCallback? onOpen,
   VoidCallback? onShare,
 }) {
@@ -176,6 +240,10 @@ Future<void> showFileReport(
                     Text(report.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                     const SizedBox(height: 6),
                     Text(report.detail, style: const TextStyle(height: 1.6)),
+                    if (match != null) ...[
+                      const SizedBox(height: 8),
+                      Text(match, style: const TextStyle(color: AppTheme.green, fontWeight: FontWeight.w700)),
+                    ],
                     if (error != null && report.supported) ...[
                       const SizedBox(height: 6),
                       Text('$error', style: const TextStyle(color: AppTheme.rose, fontSize: 12)),

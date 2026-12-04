@@ -96,6 +96,9 @@ class ChannelNameDictionary {
 
 /// Where an Arabic name came from, best first.
 enum ArabizeSource {
+  /// A name the user typed for this channel before (learned on this phone).
+  learned,
+
   /// The app's dictionary of real channel names (refreshed from the internet).
   dictionary,
 
@@ -177,6 +180,7 @@ class Arabizer {
     bool includeRadio = true,
     bool transliterateUnknown = false,
     Map<String, String> onlineNames = const {},
+    Map<String, String> learnedNames = const {},
   }) {
     final proposals = <ArabizeProposal>[];
     final notFound = <Channel>[];
@@ -188,8 +192,14 @@ class Arabizer {
       if (satelliteIds != null && !satelliteIds.contains(sat?.id ?? unknownSatelliteId)) {
         continue;
       }
-      var newName = arabicNameFor(ch.name, maxLength);
+      String? newName;
       var source = ArabizeSource.dictionary;
+      final learned = learnedNames.isEmpty ? null : learnedNames[ChannelNameDictionary.latinKey(ch.name)];
+      if (learned != null && learned.length <= maxLength) {
+        newName = learned;
+        source = ArabizeSource.learned;
+      }
+      newName ??= arabicNameFor(ch.name, maxLength);
       if (newName == null && onlineNames.isNotEmpty) {
         newName = onlineNameFor(ch.name, maxLength, onlineNames);
         source = ArabizeSource.online;

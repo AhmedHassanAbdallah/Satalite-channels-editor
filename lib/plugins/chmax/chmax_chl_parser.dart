@@ -7,7 +7,7 @@ import '../../core/models/receiver_database.dart';
 final Expando<String> _rawText = Expando<String>('chl raw text');
 
 /// Supports Chmax (.chl) concatenated UTF-8 JSON channel lists.
-class ChmaxChlParser implements ReceiverFormatPlugin {
+class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
   @override
   String get formatId => 'chmax_chl_json';
 
@@ -85,6 +85,7 @@ class ChmaxChlParser implements ReceiverFormatPlugin {
           isRadio: isRadio,
           rawRecord: Uint8List(0),
           extraJson: obj,
+          scrambled: obj['CA'] is num ? obj['CA'] != 0 : null,
         );
         if (isRadio) {
           radioChannels.add(ch);
@@ -140,6 +141,62 @@ class ChmaxChlParser implements ReceiverFormatPlugin {
     }
 
     return Uint8List.fromList(utf8.encode(buf.toString()));
+  }
+
+  @override
+  String? mergeBlocker(ReceiverDatabase target, ReceiverDatabase source) =>
+      source.formatId == formatId ? null : 'الملف التاني مش من نفس النوع';
+
+  /// A copy of the source object with TPIndex set to [tp]'s index.
+  @override
+  Channel adoptChannel(ReceiverDatabase target, ReceiverDatabase source, Channel ch, Transponder tp) {
+    final obj = <String, dynamic>{...?ch.extraJson, 'TPIndex': tp.id};
+    return Channel(
+      originalIndex: -1,
+      name: ch.name,
+      vpid: ch.vpid,
+      pcrPid: ch.pcrPid,
+      sid: ch.sid,
+      pmtPid: ch.pmtPid,
+      tpId: tp.id,
+      isRadio: ch.isRadio,
+      rawRecord: Uint8List(0),
+      extraJson: obj,
+      scrambled: ch.scrambled,
+    );
+  }
+
+  /// New "tp" object: a copy of one of the satellite's transponders (FEC and
+  /// other fields kept) with the next free Index.
+  @override
+  Transponder addTransponder(ReceiverDatabase db, int satId, int frequencyMhz, int symbolRate, Polarity polarity) {
+    if (db.transponders.isEmpty) throw StateError('no template transponder');
+    final template = db.transponders.lastWhere((t) => t.satId == satId, orElse: () => db.transponders.last);
+    var maxIndex = -1;
+    for (final t in db.transponders) {
+      if (t.id > maxIndex) maxIndex = t.id;
+    }
+    final pol = polarity == Polarity.vertical ? 'V' : 'H';
+    final obj = <String, dynamic>{
+      ...?template.extraJson,
+      'Index': maxIndex + 1,
+      'SatIndex': satId,
+      'Freq': frequencyMhz,
+      'SR': symbolRate,
+      'Pol': pol,
+    };
+    final tp = Transponder(
+      id: maxIndex + 1,
+      satId: satId,
+      frequencyMhz: frequencyMhz,
+      symbolRate: symbolRate,
+      polarity: polarity,
+      flags: 0,
+      rawRecord: Uint8List(0),
+      extraJson: obj,
+    );
+    db.transponders.add(tp);
+    return tp;
   }
 
   /// Writes [obj] with [changes]: its original text when nothing changed,

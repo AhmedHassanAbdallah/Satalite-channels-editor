@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../core/library/daily_check.dart';
 import '../core/settings/app_settings.dart';
+import '../core/tools/learned_names.dart';
+import '../core/update/app_update.dart';
+import 'dish_screen.dart';
 import 'file_opener.dart';
+import 'guides_screen.dart';
 import 'master_list_screen.dart';
 import 'online_data_screen.dart';
 import 'theme.dart';
@@ -19,6 +25,8 @@ class MoreScreen extends StatefulWidget {
 class _MoreScreenState extends State<MoreScreen> {
   int? _nameLength;
   bool? _dailyCheck;
+  int _learned = 0;
+  bool _checkingUpdate = false;
 
   @override
   void initState() {
@@ -29,6 +37,64 @@ class _MoreScreenState extends State<MoreScreen> {
     DailyCheck.isEnabled().then((v) {
       if (mounted) setState(() => _dailyCheck = v);
     });
+    LearnedNames.instance.ensureLoaded().then((_) {
+      if (mounted) setState(() => _learned = LearnedNames.instance.count);
+    });
+  }
+
+  void _push(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+
+  Future<void> _checkUpdate() async {
+    setState(() => _checkingUpdate = true);
+    try {
+      final r = await AppUpdate.latest();
+      if (!mounted) return;
+      if (!r.isNewer) {
+        showAppSnack(context, 'عندك آخر نسخة (بناء ${AppUpdate.currentBuild}) 👌');
+        return;
+      }
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.system_update_rounded, color: AppTheme.green, size: 40),
+          title: Text('نسخة جديدة: بناء ${r.build}'),
+          content: SingleChildScrollView(
+            child: Text(
+              '${AppUpdate.currentBuild > 0 ? 'نسختك: بناء ${AppUpdate.currentBuild}\n\n' : ''}'
+              '${r.notes.replaceAll(RegExp(r'#+ ?'), '').trim()}',
+              style: const TextStyle(height: 1.5),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بعدين')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('نزّلها')),
+          ],
+        ),
+      );
+      if (go == true) await launchUrl(Uri.parse(AppUpdate.apkUrl), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'مقدرناش نوصل للإنترنت، جرّب تاني.');
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  Future<void> _clearLearned() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('الأسماء اللي اتعلمها التطبيق'),
+        content: Text('لما بتغيّر اسم قناة إنجليزي لاسم عربي بإيدك، التطبيق بيفتكره ويستخدمه الأول في التعريب '
+            'التلقائي لأي ملف بعد كده. فيه دلوقتي $_learned اسم. تمسحهم؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('سيبهم')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('امسحهم')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await LearnedNames.instance.clear();
+    if (mounted) setState(() => _learned = 0);
   }
 
   @override
@@ -61,7 +127,69 @@ class _MoreScreenState extends State<MoreScreen> {
             subtitle: 'اعرف الملف ده لأي جهاز ومدعوم ولا لأ',
             onTap: () => pickAndInspect(context),
           ),
+          _MoreTile(
+            icon: Icons.merge_rounded,
+            color: AppTheme.green,
+            title: 'دمج ملفين قنوات',
+            subtitle: 'اختار ملفك وبعده ملف تاني من نفس النوع، والقنوات الناقصة تتضاف من غير تكرار',
+            onTap: () => pickAndMerge(context),
+          ),
+          _MoreTile(
+            icon: Icons.settings_input_antenna_rounded,
+            color: AppTheme.pink,
+            title: 'ضبط الطبق',
+            subtitle: 'اتجاه الطبق وزاوية الميل وميل الـ LNB، وتوجيه بالبوصلة',
+            onTap: () => _push(const DishScreen()),
+          ),
+          const SectionTitle('مساعدة'),
+          _MoreTile(
+            icon: Icons.help_center_rounded,
+            color: AppTheme.cyan,
+            title: 'كيف أعرف نوع ريسيفري؟',
+            subtitle: 'من شاشة المعلومات أو من الملف نفسه',
+            onTap: () => _push(const GuideScreen(guide: Guide.receiverType)),
+          ),
+          _MoreTile(
+            icon: Icons.usb_rounded,
+            color: AppTheme.amber,
+            title: 'كيف أسحب ملف القنوات؟',
+            subtitle: 'خطوات عامة بالفلاشة للرسيفرات والشاشات',
+            onTap: () => _push(const GuideScreen(guide: Guide.pullFile)),
+          ),
           const SectionTitle('الإعدادات'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('شكل التطبيق', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                  const SizedBox(height: 10),
+                  ValueListenableBuilder<ThemeMode>(
+                    valueListenable: AppSettings.themeMode,
+                    builder: (context, mode, _) => SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<ThemeMode>(
+                        segments: const [
+                          ButtonSegment(
+                              value: ThemeMode.system,
+                              icon: Icon(Icons.brightness_auto_rounded),
+                              label: Text('تلقائي')),
+                          ButtonSegment(
+                              value: ThemeMode.light, icon: Icon(Icons.light_mode_rounded), label: Text('فاتح')),
+                          ButtonSegment(
+                              value: ThemeMode.dark, icon: Icon(Icons.dark_mode_rounded), label: Text('داكن')),
+                        ],
+                        selected: {mode},
+                        onSelectionChanged: (s) => AppSettings.setThemeMode(s.first),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           if (_dailyCheck != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -125,6 +253,38 @@ class _MoreScreenState extends State<MoreScreen> {
                     ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+              leading: const Icon(Icons.school_rounded, color: AppTheme.violet),
+              title: const Text('أسماء اتعلمها التطبيق', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(
+                _learned == 0
+                    ? 'لما تغيّر اسم إنجليزي لعربي بإيدك، التعريب بيستخدمه بعد كده'
+                    : '$_learned اسم بيتستخدموا الأول في التعريب التلقائي',
+                style: TextStyle(color: hint, fontSize: 12.5),
+              ),
+              trailing: _learned == 0 ? null : const Icon(Icons.delete_outline_rounded),
+              onTap: _learned == 0 ? null : _clearLearned,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+              leading: const Icon(Icons.system_update_rounded, color: AppTheme.green),
+              title: const Text('البحث عن تحديث للتطبيق', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(
+                AppUpdate.currentBuild > 0 ? 'نسختك: بناء ${AppUpdate.currentBuild}' : 'آخر نسخة من صفحة الإصدارات',
+                style: TextStyle(color: hint, fontSize: 12.5),
+              ),
+              trailing: _checkingUpdate
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.chevron_left_rounded),
+              onTap: _checkingUpdate ? null : _checkUpdate,
             ),
           ),
           const SectionTitle('نصايح قبل ما تحمّل الملف'),

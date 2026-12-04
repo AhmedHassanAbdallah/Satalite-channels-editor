@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sat_master_editor/core/tools/export_check.dart';
+import 'package:sat_master_editor/core/tools/list_tools.dart';
 import 'package:sat_master_editor/plugins/registry.dart';
 
 /// Every channel list in ready_files/ (real receiver files) must open and,
@@ -33,6 +35,18 @@ void main() {
       final db = plugin!.parse(bytes, fileName: name.split('/').last);
       expect(db.tvChannels.length + db.radioChannels.length, greaterThan(0));
       expect(_same(plugin.export(db), bytes), isTrue, reason: 'unchanged export must be byte-identical');
+
+      // Edited (duplicates removed, sorted by name, one rename, favourites
+      // cleared), the file must read back with the same channels in order.
+      db.removeChannels(ListTools.duplicates(db, db.allChannels).toSet());
+      ListTools.sortByName(db.tvChannels);
+      ListTools.sortByName(db.radioChannels);
+      ListTools.clearFavorites(db.allChannels);
+      final first = db.allChannels.first;
+      first.name = 'Test 1';
+      final check = ExportCheck.run(plugin, db, plugin.export(db));
+      expect(check.errors, isEmpty);
+      expect(check.warnings, isEmpty);
     });
   }
 }

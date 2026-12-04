@@ -73,6 +73,10 @@ class Channel {
   /// store one ([FavoriteGroupsFormat]); null elsewhere.
   int? favoriteMask;
 
+  /// Whether the channel is encrypted (CA), for formats that record it;
+  /// null when unknown. Read only, never written.
+  final bool? scrambled;
+
   Channel({
     required this.originalIndex,
     required this.name,
@@ -90,6 +94,7 @@ class Channel {
     this.rawNameBytes,
     this.extraJson,
     this.favoriteMask,
+    this.scrambled,
   }) : rawTracksPayload = rawTracksPayload ?? Uint8List(0);
 }
 
@@ -203,4 +208,16 @@ abstract class FavoriteGroupsFormat {
 abstract class TransponderAddingFormat {
   /// Appends a transponder for satellite [satId] to [db] and returns it.
   Transponder addTransponder(ReceiverDatabase db, int satId, int frequencyMhz, int symbolRate, Polarity polarity);
+}
+
+/// Formats that can take channels copied from another file of the same
+/// kind (merging two lists without duplicates).
+abstract class ChannelMergingFormat implements TransponderAddingFormat {
+  /// Why the channels of [source] cannot be copied into [target] (their
+  /// records are laid out differently), or null when they can.
+  String? mergeBlocker(ReceiverDatabase target, ReceiverDatabase source);
+
+  /// A copy of [ch], a channel of [source], that refers to [tp] (a
+  /// transponder of [target]). Every other byte of the record is kept.
+  Channel adoptChannel(ReceiverDatabase target, ReceiverDatabase source, Channel ch, Transponder tp);
 }

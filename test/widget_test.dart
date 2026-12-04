@@ -108,4 +108,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(db.tvChannels.map((c) => c.name), ['Random', 'beIN Sports', 'Al Jazeera', 'Spacetoon']);
   });
+
+  testWidgets('sort by name, preview and duplicates from the tools', (tester) async {
+    final db = _db(['Zee Aflam', 'الجزيرة', 'Al Hayah', 'الجزيرة']);
+    await _pumpEditor(tester, db);
+
+    Future<void> openTool(String title) async {
+      await tester.tap(find.text('الأدوات'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(title), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+
+    await openTool('بالاسم');
+    expect(db.tvChannels.map((c) => c.name), ['الجزيرة', 'الجزيرة', 'Al Hayah', 'Zee Aflam']);
+
+    // Same SID, no transponder: the name decides, so one «الجزيرة» goes.
+    await openTool('حذف المكرّر');
+    await tester.tap(find.widgetWithText(FilledButton, 'احذف 1'));
+    await tester.pumpAndSettle();
+    expect(db.tvChannels.map((c) => c.name), ['الجزيرة', 'Al Hayah', 'Zee Aflam']);
+
+    await openTool('شكلها على الريسيفر');
+    expect(find.text('0001'), findsOneWidget);
+    expect(find.text('TV List'), findsOneWidget);
+  });
 }

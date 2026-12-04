@@ -79,7 +79,7 @@ class Db15Layout {
 /// docs/formats/sunplus-db15.md). Only the record sizes seen in those files
 /// are accepted first, and the content must confirm the layout (≥ 97 % of
 /// transponders and channels plausible).
-class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, TransponderAddingFormat {
+class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, ChannelMergingFormat {
   static const int _headerSize = 24;
   static const double _minScore = 0.97;
 
@@ -302,6 +302,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, 
         rawRecord: raw,
         originalNamePrefix: nameBytes.isEmpty ? 0 : nameBytes[0],
         favoriteMask: raw[body + 8],
+        scrambled: raw[body + 9] & 0x10 != 0,
       );
       (isRadio ? radioChannels : tvChannels).add(ch);
       offset += size;
@@ -415,6 +416,49 @@ class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, 
     );
     db.transponders.add(tp);
     return tp;
+  }
+
+  /// Channels are copied whole, so both files need the same record sizes.
+  @override
+  String? mergeBlocker(ReceiverDatabase target, ReceiverDatabase source) {
+    if (source.formatId != formatId) return 'الملف التاني مش من نفس النوع';
+    final a = target.formatMeta['layout'] as Db15Layout, b = source.formatMeta['layout'] as Db15Layout;
+    if (a.mixed || b.mixed) return 'ملفات الكومبو المختلطة مش بتتدمج';
+    final same = a.satSz == b.satSz &&
+        a.tpSz == b.tpSz &&
+        a.chSz == b.chSz &&
+        a.combo == b.combo &&
+        a.chSizeFor(radio: true) == b.chSizeFor(radio: true);
+    return same ? null : 'الملفين لأجهزة مختلفة (حجم السجلات مختلف: $a و $b)';
+  }
+
+  /// The source record with its transponder index (body + 0) pointing at
+  /// [tp]. When the two files write Arabic differently, the name bytes are
+  /// cleared so export writes the name the way the target file does.
+  @override
+  Channel adoptChannel(ReceiverDatabase target, ReceiverDatabase source, Channel ch, Transponder tp) {
+    final l = recordLayout(ch, target.formatMeta['layout'] as Db15Layout);
+    final rec = Uint8List.fromList(ch.rawRecord);
+    ByteData.sublistView(rec).setUint16(l.chBody, target.transponders.indexOf(tp), Endian.little);
+    final restyle = target.formatMeta['arabicUtf8'] != source.formatMeta['arabicUtf8'] ||
+        target.formatMeta['utf8Marker'] != source.formatMeta['utf8Marker'];
+    if (restyle && RegExp('[؀-ۿ]').hasMatch(ch.name)) {
+      rec.fillRange(l.chNameOff, l.chNameOff + l.chNameLen, 0);
+    }
+    return Channel(
+      originalIndex: -1,
+      name: ch.name,
+      tpId: target.transponders.indexOf(tp),
+      sid: ch.sid,
+      vpid: ch.vpid,
+      pcrPid: ch.pcrPid,
+      pmtPid: ch.pmtPid,
+      isRadio: ch.isRadio,
+      rawRecord: rec,
+      originalNamePrefix: ch.originalNamePrefix,
+      favoriteMask: ch.favoriteMask,
+      scrambled: ch.scrambled,
+    );
   }
 
   /// Favourite groups byte (body + 8), written only when it changed.
