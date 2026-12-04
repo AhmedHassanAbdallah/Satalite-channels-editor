@@ -63,6 +63,10 @@ class Channel {
   final Uint8List rawRecord;
   final Uint8List rawTracksPayload;
   final int originalNamePrefix;
+
+  /// The name field exactly as it was in the file, for formats that write it
+  /// back unchanged when the name was not edited (GX: name and its padding).
+  final Uint8List? rawNameBytes;
   final Map<String, dynamic>? extraJson;
 
   /// Favourite groups as a bit mask (bit 0 = group 1) for formats that
@@ -83,6 +87,7 @@ class Channel {
     required this.rawRecord,
     Uint8List? rawTracksPayload,
     this.originalNamePrefix = 0x06,
+    this.rawNameBytes,
     this.extraJson,
     this.favoriteMask,
   }) : rawTracksPayload = rawTracksPayload ?? Uint8List(0);

@@ -20,6 +20,10 @@ class Db15Layout {
   /// (each record says which it is by where its kind byte sits).
   final bool mixed;
 
+  /// Size of the radio records when it differs from the TV ones (BlueMenu V2
+  /// and Royal 1NET-64: TV 88, radio 92); 0 = same as [chSz].
+  final int radioChSz;
+
   /// Seen in the analysed reference files (others are a last-resort guess).
   final bool known;
 
@@ -30,8 +34,12 @@ class Db15Layout {
     this.combo = false,
     this.satGap = 0,
     this.mixed = false,
+    this.radioChSz = 0,
     this.known = true,
   });
+
+  /// Record size of a TV or radio channel.
+  int chSizeFor({required bool radio}) => radio && radioChSz > 0 ? radioChSz : chSz;
 
   /// Layout of the 92-byte standard records inside a [mixed] file.
   Db15Layout get standardRecord => Db15Layout(satSz, tpSz, 92, satGap: satGap);
@@ -59,7 +67,8 @@ class Db15Layout {
   bool get confirmed => !combo && satSz == 36 && tpSz == 36 && (chSz == 92 || chSz == 104);
 
   @override
-  String toString() => '${combo ? 'Combo ' : ''}$satSz${satGap > 0 ? '+$satGap' : ''}/$tpSz/$chSz${mixed ? '+92' : ''}';
+  String toString() =>
+      '${combo ? 'Combo ' : ''}$satSz${satGap > 0 ? '+$satGap' : ''}/$tpSz/$chSz${mixed ? '+92' : ''}${radioChSz > 0 ? '/r$radioChSz' : ''}';
 }
 
 /// Sunplus "db15" (.bin) channel databases: Daqi/Dakki, Vanilla HSP V1–V3,
@@ -84,6 +93,8 @@ class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, 
     const Db15Layout(32, 36, 112, combo: true), // Combo 16M Multistream
     const Db15Layout(32, 36, 112, combo: true, satGap: 4), // Combo 16M (4 bytes before the satellites)
     const Db15Layout(36, 52, 148, combo: true), // Combo2517
+    const Db15Layout(36, 16, 88, radioChSz: 92), // BlueMenu V2 (Omega Classic, Power Star)
+    const Db15Layout(32, 32, 88, radioChSz: 92), // Royal 999 / Star Net X5 (1NET-1TN-LED1-64)
   ];
 
   /// Combo builds whose channel table mixes 112-byte and 92-byte records.
@@ -134,7 +145,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, 
     }
     final ch0 = tp0 + l.tpSz * tps;
     for (var k = 0; k < tv + radio; k++) {
-      final o = ch0 + l.chSz * k;
+      final o = ch0 + (k < tv ? l.chSz * k : l.chSz * tv + l.chSizeFor(radio: true) * (k - tv));
       n++;
       if (d[o + l.chKindOff] == (k < tv ? 1 : 2) && _u16(d, o + l.chBody) < (tps > 0 ? tps : 1)) ok++;
     }
@@ -150,7 +161,13 @@ class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, 
     var ambiguous = false;
 
     void consider(Db15Layout l, int tail) {
-      final size = _headerSize + l.satGap + l.satSz * sats + l.tpSz * tps + l.chSz * total + tail;
+      final size = _headerSize +
+          l.satGap +
+          l.satSz * sats +
+          l.tpSz * tps +
+          l.chSz * tv +
+          l.chSizeFor(radio: true) * radio +
+          tail;
       if (size != d.length) return;
       final s = _score(d, l, sats, tps, tv, radio);
       if (s < _minScore) return;
@@ -266,7 +283,7 @@ class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, 
     final radioChannels = <Channel>[];
     final arabicStyle = _ArabicStyle();
     for (var i = 0; i < tvCount + radioCount; i++) {
-      final size = sizes?[i] ?? l.chSz;
+      final size = sizes?[i] ?? l.chSizeFor(radio: i >= tvCount);
       final raw = Uint8List.fromList(bytes.sublist(offset, offset + size));
       final rl = size == l.chSz ? l : l.standardRecord;
       final body = rl.chBody;

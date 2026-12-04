@@ -14,6 +14,10 @@ class ReadyFile {
   final String updated;
   final String sha;
 
+  /// "file" (a channel list or any receiver file) or "image" (a photo of the
+  /// receivers the group is for).
+  final String kind;
+
   const ReadyFile({
     required this.path,
     required this.title,
@@ -21,6 +25,7 @@ class ReadyFile {
     required this.size,
     required this.updated,
     required this.sha,
+    this.kind = 'file',
   });
 
   factory ReadyFile.fromJson(Map<String, dynamic> j) => ReadyFile(
@@ -30,7 +35,15 @@ class ReadyFile {
         size: (j['size'] as num?)?.toInt() ?? 0,
         updated: '${j['updated'] ?? ''}',
         sha: '${j['sha256'] ?? ''}',
+        kind: '${j['kind'] ?? (_imageExt.hasMatch('${j['path']}') ? 'image' : 'file')}',
       );
+
+  static final RegExp _imageExt = RegExp(r'\.(jpe?g|png|webp)$', caseSensitive: false);
+
+  bool get isImage => kind == 'image';
+
+  /// Where the file is downloaded from.
+  Uri get url => Uri.parse(ReadyFilesCatalog.base + path.split('/').map(Uri.encodeComponent).join('/'));
 
   String get fileName => path.split('/').last;
 
@@ -61,18 +74,21 @@ class ReadyFilesCatalog {
   }
 
   Future<Uint8List> download(ReadyFile f) async {
-    final url = base + f.path.split('/').map(Uri.encodeComponent).join('/');
-    final r = await _client.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
+    final r = await _client.get(f.url).timeout(const Duration(seconds: 60));
     if (r.statusCode != 200) throw HttpException('HTTP ${r.statusCode}');
     return r.bodyBytes;
   }
 
   /// Files not seen before on this phone (none on the very first visit).
+  /// Photos are never "new" on their own.
   static Future<Set<String>> newKeys(List<ReadyFile> files) async {
     final p = await SharedPreferences.getInstance();
     final seen = p.getStringList(seenKey);
     if (seen == null) return {};
-    return {for (final f in files) f.key}.difference(seen.toSet());
+    return {
+      for (final f in files)
+        if (!f.isImage) f.key
+    }.difference(seen.toSet());
   }
 
   static Future<void> markSeen(List<ReadyFile> files) async {

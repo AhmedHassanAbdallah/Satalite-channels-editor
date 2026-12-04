@@ -1,8 +1,4 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../core/library/file_library.dart';
 import 'file_opener.dart';
@@ -165,11 +161,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> _share(LibraryEntry e) async {
     try {
       final bytes = await FileLibrary.instance.read(e);
-      final dir = Directory('${(await getTemporaryDirectory()).path}/export');
-      await dir.create(recursive: true);
-      final f = File('${dir.path}/${e.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}');
-      await f.writeAsBytes(bytes, flush: true);
-      await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+      if (mounted) await shareFileBytes(context, e.name, bytes);
     } catch (err) {
       if (mounted) showAppSnack(context, 'مش قادرين نشارك الملف: $err');
     }

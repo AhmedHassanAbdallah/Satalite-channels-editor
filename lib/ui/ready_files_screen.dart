@@ -124,7 +124,12 @@ class _ReadyFilesScreenState extends State<ReadyFilesScreen> {
                             ),
                           for (final MapEntry(key: group, value: list) in groups.entries) ...[
                             SectionTitle(group),
-                            for (final f in list)
+                            if (list.any((f) => f.isImage))
+                              _Photos(photos: [
+                                for (final f in list)
+                                  if (f.isImage) f
+                              ]),
+                            for (final f in list.where((f) => !f.isImage))
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
                                 child: _ReadyTile(
@@ -219,4 +224,61 @@ class _ReadyTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Photos of the receivers a group is for; a tap shows one full size.
+class _Photos extends StatelessWidget {
+  final List<ReadyFile> photos;
+
+  const _Photos({required this.photos});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SizedBox(
+        height: 92,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: photos.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, i) {
+            final f = photos[i];
+            return InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (ctx) => Dialog(
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                  child: InteractiveViewer(
+                    child: Image.network(f.url.toString(), fit: BoxFit.contain, errorBuilder: _broken),
+                  ),
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.network(
+                  f.url.toString(),
+                  width: 120,
+                  height: 92,
+                  fit: BoxFit.cover,
+                  semanticLabel: f.title,
+                  errorBuilder: _broken,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  static Widget _broken(BuildContext context, Object error, StackTrace? stack) => Container(
+        width: 120,
+        height: 92,
+        alignment: Alignment.center,
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: const Icon(Icons.image_not_supported_outlined),
+      );
 }

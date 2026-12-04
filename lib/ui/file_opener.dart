@@ -1,7 +1,10 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../core/library/file_library.dart';
 import '../core/models/receiver_database.dart';
@@ -30,8 +33,23 @@ Future<(String, Uint8List)?> pickChannelFile(BuildContext context) async {
   }
 }
 
+/// Opens the share sheet for [bytes] under [name] (save to the phone, a USB
+/// stick through a file manager, Drive, WhatsApp...).
+Future<void> shareFileBytes(BuildContext context, String name, Uint8List bytes) async {
+  try {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/export');
+    await dir.create(recursive: true);
+    final f = File('${dir.path}/${name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}');
+    await f.writeAsBytes(bytes, flush: true);
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+  } catch (err) {
+    if (context.mounted) showAppSnack(context, 'مش قادرين نشارك الملف: $err');
+  }
+}
+
 /// Parses [bytes] and opens the editor. A copy is kept in "My files" when
-/// [saveKind] is given. Unknown files get an explanation instead.
+/// [saveKind] is given. Files the app cannot edit get an explanation and can
+/// still be shared or saved as they are.
 Future<void> openChannelBytes(
   BuildContext context,
   String name,
@@ -49,7 +67,15 @@ Future<void> openChannelBytes(
     }
   }
   if (plugin == null || db == null) {
-    if (context.mounted) await showFileReport(context, name, inspectFile(bytes), error: error);
+    if (context.mounted) {
+      await showFileReport(
+        context,
+        name,
+        inspectFile(bytes),
+        error: error,
+        onShare: () => shareFileBytes(context, name, bytes),
+      );
+    }
     return;
   }
   if (saveKind != null) {
@@ -100,6 +126,7 @@ Future<void> showFileReport(
   FileReport report, {
   Object? error,
   VoidCallback? onOpen,
+  VoidCallback? onShare,
 }) {
   final color = report.supported ? AppTheme.green : AppTheme.amber;
   return showModalBottomSheet<void>(
@@ -165,6 +192,23 @@ Future<void> showFileReport(
                 },
                 icon: const Icon(Icons.edit_note_rounded),
                 label: const Text('افتحه وعدّل'),
+              ),
+            ],
+            if (onShare != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                'التطبيق مش بيعدّل الملف ده، بس تقدر تحفظه زي ما هو وتحمّله على الرسيفر.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(ctx).hintColor, height: 1.5),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  onShare();
+                },
+                icon: const Icon(Icons.ios_share_rounded),
+                label: const Text('احفظه أو شاركه زي ما هو'),
               ),
             ],
           ],

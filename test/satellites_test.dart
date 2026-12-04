@@ -31,8 +31,8 @@ import 'package:sat_master_editor/ui/satellites_screen.dart';
     t.setUint16(0, 0xAAAA, Endian.little);
     t.setUint16(4, 11000 + i * 100, Endian.little);
     t.setUint16(6, 27500, Endian.little);
-    t.setUint16(8, 0x20, Endian.little); // vertical, no providers
-    t.setUint16(10, (i << 4) | i, Endian.little);
+    t.setUint16(8, 0x20 | (i << 12), Endian.little); // vertical, no providers, satellite i
+    t.setUint16(10, i << 4, Endian.little); // transponder id i
     p.add(t.buffer.asUint8List());
   }
   for (var i = 0; i < sats.length; i++) {

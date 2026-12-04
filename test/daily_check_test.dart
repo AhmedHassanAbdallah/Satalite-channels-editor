@@ -22,6 +22,19 @@ void main() {
     expect(DailyCheck.decide([updated, b], [a.key, b.key], null).$1, [updated], reason: 'new content = new file');
   });
 
+  test('receiver photos are never announced', () {
+    const photo = ReadyFile(path: 'g/256.jpg', title: '256', group: 'g', size: 1, updated: '', sha: '5', kind: 'image');
+    expect(DailyCheck.decide([photo, a], [], []).$1, [a]);
+  });
+
+  test('index entries: photos by kind or by extension', () {
+    final files = ReadyFilesCatalog.parse(
+      '{"files":[{"path":"g/a b/x.sdx","title":"t"},{"path":"g/p.JPG"},{"path":"g/q.png","kind":"image"}]}',
+    );
+    expect(files.map((f) => f.isImage), [false, true, true]);
+    expect(files.first.url.toString(), endsWith('/ready_files/g/a%20b/x.sdx'));
+  });
+
   test('notification text', () {
     expect(DailyCheck.message([a]).$1, 'ملف جاهز جديد');
     final (title, body) = DailyCheck.message([a, b, c, _f('x', '4')]);

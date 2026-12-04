@@ -55,7 +55,7 @@ class DailyCheck {
     return (
       [
         for (final f in files)
-          if (!known.contains(f.key)) f
+          if (!f.isImage && !known.contains(f.key)) f
       ],
       keys
     );

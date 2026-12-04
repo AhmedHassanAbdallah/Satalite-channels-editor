@@ -94,7 +94,9 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
       final pcrPid = cbd.getUint16(80, Endian.little);
       final sid = cbd.getUint16(82, Endian.little);
 
-      final isRadio = i >= tvCount || vpid == 0x1FFF;
+      // The header counts are the receiver's own split: data services with
+      // no video (vpid 0x1FFF) can sit in the TV section and must stay there.
+      final isRadio = i >= tvCount;
       final ch = Channel(
         originalIndex: i,
         name: name.trimRight(),
