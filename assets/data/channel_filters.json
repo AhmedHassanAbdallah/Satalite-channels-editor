@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "updated": "2026-12-03",
+  "notes": "Words are matched as whole words in the channel name (case and punctuation ignored); a word followed by digits also matches (test1, tst2). *_contains entries match anywhere in the name with spaces removed. *_patterns are regular expressions tested on the original name. Every match is shown to the user with a checkbox before anything is deleted.",
+  "test_words": ["test", "tst", "testing", "tests", "dummy", "temp", "تجريبي", "تجريبية", "تجربة", "تجربه", "اختبار", "تست", "تيست"],
+  "test_contains": [],
+  "test_patterns": [
+    "^\\s*$",
+    "^[^\\p{L}\\p{N}]+$",
+    "^\\s*\\d+\\s*$",
+    "^\\s*(ch|chan|channel|service|svc|sid|prog|program|programme|new|nn|unknown|no name|noname|tv|radio)\\s*[-_#.:]?\\s*\\d*\\s*$"
+  ],
+  "adult_words": ["adult", "adults", "sex", "sexy", "xxx", "xxl", "porn", "porno", "erotic", "erotica", "erox", "xtsy", "babes", "spice", "redlight", "hustler", "penthouse", "playboy", "dorcel", "brazzers", "vivid", "venus", "exotica", "nuart", "hotclub", "sexxx", "eroxxx", "سكس", "إباحي", "اباحي", "إباحية", "اباحية"],
+  "adult_contains": ["xxx", "babestation", "brazzers", "playboy", "penthouse", "hustler", "dorcel", "porn", "studio66", "trueamateurs", "meidenvanholland", "privatetv", "privatespice", "redlight", "daringtv", "hotclub", "olala", "dusktv"],
+  "adult_patterns": [
+    "(^|[^0-9])18\\s*\\+",
+    "\\+\\s*18([^0-9]|$)"
+  ]
+}

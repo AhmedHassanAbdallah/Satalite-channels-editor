@@ -11,7 +11,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 SAT_XML_URL = "https://raw.githubusercontent.com/OpenPLi/tuxbox-xml/master/xml/satellites.xml"
-OUT_PATH = "docs/nilesat_latest.json"
+OUT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "data", "nilesat_latest.json")
 
 POL_MAP = {"0": "H", "1": "V"}
 FEC_MAP = {

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../core/models/receiver_database.dart';
 import '../core/storage/master_list_repository.dart';
-import '../core/sync/cloud_frequency_sync.dart';
+import 'online_data_screen.dart';
+import 'theme.dart';
+import 'widgets.dart';
 
 /// Dedicated screen to manage Ahmed's personal Master List (القائمة الأساسية)
 /// and pull daily frequency updates from the cloud feed.
@@ -16,8 +18,6 @@ class MasterListScreen extends StatefulWidget {
 class _MasterListScreenState extends State<MasterListScreen> {
   List<MasterListEntry> _entries = [];
   bool _loading = true;
-  bool _syncing = false;
-  String? _lastSync;
 
   @override
   void initState() {
@@ -27,11 +27,9 @@ class _MasterListScreenState extends State<MasterListScreen> {
 
   Future<void> _load() async {
     final list = await MasterListRepository.loadAll();
-    final sync = await MasterListRepository.getLastSyncTime();
     if (!mounted) return;
     setState(() {
       _entries = list;
-      _lastSync = sync;
       _loading = false;
     });
   }
@@ -42,34 +40,13 @@ class _MasterListScreenState extends State<MasterListScreen> {
     final count = await MasterListRepository.importFromReceiverDatabase(db);
     await _load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('تم حفظ $count قناة من الملف الحالي كقائمة أساسية جديدة.')),
-    );
+    showAppSnack(context, 'اتحفظت $count قناة من الملف المفتوح كقائمتك الأساسية ✅');
   }
 
-  Future<void> _syncFromCloud() async {
-    setState(() => _syncing = true);
-    try {
-      final result = await CloudFrequencySyncService.fetchLatestFeed();
-      if (!mounted) return;
-      setState(() => _lastSync = result.updatedAt);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'تم تحديث ${result.satelliteName}: ${result.transponders.length} تردد متاح.',
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('اضبط رابط GitHub Pages في cloud_frequency_sync.dart أولاً ($e)'),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _syncing = false);
-    }
+  void _openOnlineData() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OnlineDataScreen(db: widget.currentReceiverDb),
+    ));
   }
 
   Future<void> _addManualEntry() async {
@@ -168,18 +145,12 @@ class _MasterListScreenState extends State<MasterListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('القائمة الأساسية الخاصة بي'),
+        title: const Text('قائمتي الأساسية'),
         actions: [
           IconButton(
-            tooltip: 'تحديث الترددات من الإنترنت',
-            icon: _syncing
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.cloud_sync),
-            onPressed: _syncing ? null : _syncFromCloud,
+            tooltip: 'التحديث من الإنترنت',
+            icon: const Icon(Icons.cloud_sync),
+            onPressed: _openOnlineData,
           ),
           if (widget.currentReceiverDb != null)
             IconButton(
@@ -198,12 +169,13 @@ class _MasterListScreenState extends State<MasterListScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.playlist_add_check, size: 64),
+                        const Icon(Icons.playlist_add_check, size: 72, color: AppTheme.amber),
                         const SizedBox(height: 12),
                         const Text(
-                          'قائمتك الأساسية فارغة حالياً.\n'
-                          'افتح أي ملف رسيفر مرتّب واضغط استيراد، أو أضف قنوات يدوياً.',
+                          'قائمتك الأساسية فاضية.\n'
+                          'افتح ملف رسيفر مترتّب على مزاجك واعتمده كقائمتك، أو ضيف قنوات بإيدك.',
                           textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 16, height: 1.6),
                         ),
                         const SizedBox(height: 16),
                         if (widget.currentReceiverDb != null)
@@ -218,14 +190,6 @@ class _MasterListScreenState extends State<MasterListScreen> {
                 )
               : Column(
                   children: [
-                    if (_lastSync != null)
-                      Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text(
-                          'آخر تحديث سحابي: $_lastSync',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
                     Expanded(
                       child: ReorderableListView.builder(
                         itemCount: _entries.length,

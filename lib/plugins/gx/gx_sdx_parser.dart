@@ -18,11 +18,14 @@ class GxSdxParser implements ReceiverFormatPlugin {
   @override
   String get displayName => 'GX / Qmax / Salik (.sdx)';
 
+  /// export() caps the encoded name body at 30 bytes (single-byte codepage).
+  @override
+  int get maxNameChars => 30;
+
   @override
   bool canParse(Uint8List bytes) {
     if (bytes.length <= _headerSize + 2) return false;
-    final hasCdx =
-        bytes[0] == 0x43 && bytes[1] == 0x44 && bytes[2] == 0x58 && bytes[3] == 0x00;
+    final hasCdx = bytes[0] == 0x43 && bytes[1] == 0x44 && bytes[2] == 0x58 && bytes[3] == 0x00;
     final bd = ByteData.sublistView(bytes);
     final chipId = bd.getUint16(0x36, Endian.little);
     final hasZlib = bytes[_headerSize] == 0x78;
@@ -72,9 +75,7 @@ class GxSdxParser implements ReceiverFormatPlugin {
       } else if (provCount == 2) {
         extraLen = _align4(b2 & 0x0F) + _align4((b2 >> 4) & 0x0F);
       } else if (provCount == 3) {
-        extraLen = _align4(b2 & 0x0F) +
-            _align4((b2 >> 4) & 0x0F) +
-            _align4(b3 & 0x0F);
+        extraLen = _align4(b2 & 0x0F) + _align4((b2 >> 4) & 0x0F) + _align4(b3 & 0x0F);
       }
 
       final recLen = 12 + extraLen;
@@ -93,13 +94,14 @@ class GxSdxParser implements ReceiverFormatPlugin {
       offset += recLen;
     }
 
+    _dropInvalidSatIds(transponders, satCount);
+
     final tvChannels = <Channel>[];
     final radioChannels = <Channel>[];
     final total = tvCount + radioCount;
 
     for (int i = 0; i < total; i++) {
-      if (offset + 35 > decompressed.length ||
-          bd.getUint16(offset, Endian.little) != 0x5555) {
+      if (offset + 35 > decompressed.length || bd.getUint16(offset, Endian.little) != 0x5555) {
         throw FormatException('خطأ في قناة GX #$i عند 0x${offset.toRadixString(16)}');
       }
       final rawHeader35 = Uint8List.fromList(decompressed.sublist(offset, offset + 35));
@@ -205,7 +207,10 @@ class GxSdxParser implements ReceiverFormatPlugin {
     hbd.setUint16(0x26, db.radioChannels.length, Endian.little);
     hbd.setUint32(0x38, comp.length, Endian.little);
 
-    return (BytesBuilder(copy: false)..add(outHdr)..add(comp)).toBytes();
+    return (BytesBuilder(copy: false)
+          ..add(outHdr)
+          ..add(comp))
+        .toBytes();
   }
 
   Uint8List _encodeName(String name, int originalPrefix) {
@@ -220,4 +225,23 @@ class GxSdxParser implements ReceiverFormatPlugin {
   }
 
   int _align4(int n) => (n + 3) & ~3;
+}
+
+/// Replaces satellite references that point outside the satellite table with -1
+/// (display only: transponder bytes are exported from rawRecord unchanged).
+void _dropInvalidSatIds(List<Transponder> tps, int satCount) {
+  if (tps.every((t) => t.satId >= 0 && t.satId < satCount)) return;
+  for (int i = 0; i < tps.length; i++) {
+    final t = tps[i];
+    tps[i] = Transponder(
+      id: t.id,
+      satId: -1,
+      frequencyMhz: t.frequencyMhz,
+      symbolRate: t.symbolRate,
+      polarity: t.polarity,
+      flags: t.flags,
+      rawRecord: t.rawRecord,
+      extraJson: t.extraJson,
+    );
+  }
 }

@@ -14,6 +14,10 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
   @override
   String get displayName => 'Sunplus db15S (.bin)';
 
+  /// 38-byte (records < 88 B) or 42-byte name field, minus marker and terminator.
+  @override
+  int get maxNameChars => 36;
+
   @override
   bool canParse(Uint8List bytes) {
     if (bytes.length < 128) return false;
@@ -61,10 +65,13 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
       final freq = tbd.getUint16(freqOff, Endian.little);
       final sr = tbd.getUint16(freqOff + 2, Endian.little);
       final polByte = rawTp[freqOff + 8];
+      // Satellite index: u16 at core +4 (standard family, see the db15 notes
+      // in git history: docs/formats/sunplus-db15.md). Read only.
+      final satIdx = freqOff + 6 <= tpSz ? tbd.getUint16(freqOff + 4, Endian.little) : -1;
       transponders.add(
         Transponder(
           id: i,
-          satId: 0,
+          satId: satIdx < satCount ? satIdx : -1,
           frequencyMhz: freq,
           symbolRate: sr,
           polarity: polByte == 0 ? Polarity.vertical : Polarity.horizontal,
