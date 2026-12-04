@@ -86,6 +86,7 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
           rawRecord: Uint8List(0),
           extraJson: obj,
           scrambled: obj['CA'] is num ? obj['CA'] != 0 : null,
+          hidden: obj['Hide'] is num ? obj['Hide'] != 0 : null,
         );
         if (isRadio) {
           radioChannels.add(ch);
@@ -136,7 +137,10 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
     for (final list in [db.tvChannels, db.radioChannels]) {
       for (int i = 0; i < list.length; i++) {
         final ch = list[i];
-        _write(buf, ch.extraJson ?? {}, {'Index': i, 'Name': ch.name});
+        final obj = ch.extraJson ?? {};
+        final hide =
+            ch.hidden == null || (obj['Hide'] is num && (obj['Hide'] != 0) == ch.hidden) ? null : (ch.hidden! ? 1 : 0);
+        _write(buf, obj, {'Index': i, 'Name': ch.name, if (hide != null) 'Hide': hide});
       }
     }
 
@@ -163,6 +167,7 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
       rawRecord: Uint8List(0),
       extraJson: obj,
       scrambled: ch.scrambled,
+      hidden: ch.hidden,
     );
   }
 

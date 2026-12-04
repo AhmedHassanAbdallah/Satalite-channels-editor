@@ -44,6 +44,7 @@ class _Snapshot {
   final List<Channel> radio;
   final Map<Channel, String> names;
   final Map<Channel, int?> favorites;
+  final Map<Channel, bool?> hidden;
 
   /// Transponders added afterwards (by a merge) are dropped again.
   final int transponders;
@@ -53,7 +54,8 @@ class _Snapshot {
         tv = [...db.tvChannels],
         radio = [...db.radioChannels],
         names = {for (final c in db.allChannels) c: c.name},
-        favorites = {for (final c in db.allChannels) c: c.favoriteMask};
+        favorites = {for (final c in db.allChannels) c: c.favoriteMask},
+        hidden = {for (final c in db.allChannels) c: c.hidden};
 
   void restore(ReceiverDatabase db) {
     db.tvChannels
@@ -64,6 +66,7 @@ class _Snapshot {
       ..addAll(radio);
     names.forEach((c, n) => c.name = n);
     favorites.forEach((c, f) => c.favoriteMask = f);
+    hidden.forEach((c, h) => c.hidden = h);
     if (db.transponders.length > transponders) db.transponders.removeRange(transponders, db.transponders.length);
   }
 }
@@ -887,6 +890,20 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                 _askMoveTo(ch);
               },
             ),
+            if (ch.hidden != null)
+              ListTile(
+                leading:
+                    Icon(ch.hidden! ? Icons.visibility_rounded : Icons.visibility_off_rounded, color: AppTheme.amber),
+                title: Text(ch.hidden! ? 'أظهرها في قايمة الشاشة' : 'اخفيها من قايمة الشاشة'),
+                subtitle: const Text('القناة بتفضل في الملف'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _withUndo(() {
+                    ch.hidden = !ch.hidden!;
+                    return ch.hidden! ? 'اتخفت «${ch.name}»' : 'ظهرت «${ch.name}»';
+                  });
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.delete_outline_rounded, color: AppTheme.rose),
               title: const Text('احذفها'),
@@ -1431,6 +1448,16 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                             const Padding(
                               padding: EdgeInsetsDirectional.only(start: 4),
                               child: Icon(Icons.star_rounded, size: 16, color: AppTheme.amber),
+                            ),
+                          if (ch.scrambled == true)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(start: 4),
+                              child: Icon(Icons.lock_rounded, size: 14, color: hint),
+                            ),
+                          if (ch.hidden == true)
+                            const Padding(
+                              padding: EdgeInsetsDirectional.only(start: 4),
+                              child: Icon(Icons.visibility_off_rounded, size: 16, color: AppTheme.rose),
                             ),
                         ],
                       ),

@@ -77,6 +77,10 @@ class Channel {
   /// null when unknown. Read only, never written.
   final bool? scrambled;
 
+  /// Hidden from the TV's channel list, for formats that can hide channels
+  /// (LG, Samsung, Chmax); null elsewhere. Written back when changed.
+  bool? hidden;
+
   Channel({
     required this.originalIndex,
     required this.name,
@@ -95,6 +99,7 @@ class Channel {
     this.extraJson,
     this.favoriteMask,
     this.scrambled,
+    this.hidden,
   }) : rawTracksPayload = rawTracksPayload ?? Uint8List(0);
 }
 

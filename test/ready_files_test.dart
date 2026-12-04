@@ -44,6 +44,8 @@ void main() {
       ListTools.clearFavorites(db.allChannels);
       final first = db.allChannels.first;
       first.name = 'Test 1';
+      final last = db.allChannels.last;
+      if (last.hidden != null) last.hidden = !last.hidden!;
       final check = ExportCheck.run(plugin, db, plugin.export(db));
       expect(check.errors, isEmpty);
       expect(check.warnings, isEmpty);

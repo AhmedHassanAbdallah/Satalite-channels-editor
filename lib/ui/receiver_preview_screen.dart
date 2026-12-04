@@ -205,6 +205,8 @@ class _ReceiverPreviewScreenState extends State<ReceiverPreviewScreen> {
                 style: TextStyle(color: focused ? Colors.black : Colors.white, fontWeight: FontWeight.w600),
               ),
             ),
+            if (c.hidden == true)
+              Icon(Icons.visibility_off, size: 14, color: focused ? Colors.black54 : Colors.white38),
             if (fav) Icon(Icons.favorite, size: 14, color: focused ? Colors.red.shade800 : Colors.redAccent),
             if (c.scrambled == true) ...[
               const SizedBox(width: 4),

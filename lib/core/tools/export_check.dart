@@ -53,6 +53,9 @@ class ExportCheck {
       for (var i = 0; i < want.length && i < got.length; i++) {
         final a = want[i].name.trimRight(), b = got[i].name.trimRight();
         if (a != b && warnings.length < 20) warnings.add('«$a» اتكتب «$b»');
+        if (want[i].hidden != null && want[i].hidden != got[i].hidden && errors.length < 20) {
+          errors.add('إخفاء القناة «$a» ماتكتبش');
+        }
         if (want[i].sid != got[i].sid && errors.length < 20) {
           errors.add('القناة رقم ${i + 1} («$a») مش في مكانها');
         }
