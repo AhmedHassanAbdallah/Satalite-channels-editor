@@ -2,8 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sat_master_editor/core/arabize/arabizer.dart';
+import 'package:sat_master_editor/core/cleaner/channel_cleaner.dart';
 import 'package:sat_master_editor/core/models/receiver_database.dart';
 import 'package:sat_master_editor/core/tools/list_tools.dart';
+import 'package:sat_master_editor/core/tools/monthly_update.dart';
 
 Channel _ch(String name, {int sid = 0, int tp = 0, bool? scr, int? fav}) => Channel(
       originalIndex: 0,
@@ -87,5 +89,32 @@ void main() {
     );
     expect(r.proposals.single.newName, 'كوكي كيدز');
     expect(r.proposals.single.source, ArabizeSource.learned);
+  });
+
+  test('monthly routine: remove, arabize from the dictionary only, sort', () {
+    final dict = ChannelNameDictionary.fromJson({
+      'channels': [
+        {
+          'en': ['Al Jazeera'],
+          'ar': ['الجزيرة'],
+        }
+      ]
+    });
+    final cleaner = ChannelCleaner.fromJson({
+      'test_words': ['test'],
+      'adult_words': ['xxx'],
+    });
+    final db = _db([_ch('Zed Koky'), _ch('Al Jazeera'), _ch('Test 1'), _ch('XXX hot')]);
+    final r = MonthlyUpdate.apply(
+      db,
+      MonthlyRecipe(sort: MonthlySort.byName),
+      maxChars: 20,
+      dictionary: dict,
+      cleaner: cleaner,
+    );
+    expect(r.removed, 2);
+    expect(r.arabized, 1);
+    // "Zed Koky" is not guessed; Arabic names come first.
+    expect(db.tvChannels.map((c) => c.name), ['الجزيرة', 'Zed Koky']);
   });
 }

@@ -116,7 +116,8 @@ void main() {
     Future<void> openTool(String title) async {
       await tester.tap(find.text('الأدوات'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text(title), 200, scrollable: find.byType(Scrollable).last);
+      await tester.ensureVisible(find.text(title));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(title));
       await tester.pumpAndSettle();
     }

@@ -4,6 +4,7 @@ import '../core/categories/channel_categories.dart';
 import '../core/models/receiver_database.dart';
 import '../core/names/name_styler.dart';
 import '../core/tools/export_check.dart';
+import '../core/tools/monthly_update.dart';
 import 'theme.dart';
 
 /// Everything the editor can do to a whole list.
@@ -28,6 +29,7 @@ enum EditorTool {
   preview,
   verifyExport,
   merge,
+  monthly,
 }
 
 class _ToolInfo {
@@ -41,6 +43,13 @@ class _ToolInfo {
 }
 
 const List<(String, List<_ToolInfo>)> _sections = [
+  (
+    'بسرعة',
+    [
+      _ToolInfo(EditorTool.monthly, Icons.event_repeat_rounded, 'التحديث الشهري', 'إعداداتك بتتطبّق خطوة بخطوة',
+          Color(0xFF4F46E5)),
+    ],
+  ),
   (
     'الأسماء',
     [
@@ -498,6 +507,119 @@ Future<bool?> showExportCheck(BuildContext context, ExportCheck check, {required
               ),
             ]
           : [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+    ),
+  );
+}
+
+enum MonthlyStep { apply, transponders, export }
+
+/// The monthly routine: the saved recipe (changed here and saved for next
+/// month) and the three steps. [done] marks steps already taken.
+Future<MonthlyStep?> showMonthlySheet(
+  BuildContext context,
+  MonthlyRecipe recipe, {
+  required int maxChars,
+  required bool canAddTransponders,
+  Set<MonthlyStep> done = const {},
+}) {
+  return showModalBottomSheet<MonthlyStep>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) {
+        final hint = Theme.of(ctx).hintColor;
+        Widget step(MonthlyStep s, String label, IconData icon) => Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+                onPressed: () {
+                  recipe.save();
+                  Navigator.pop(ctx, s);
+                },
+                icon: Icon(done.contains(s) ? Icons.check_circle_rounded : icon,
+                    color: done.contains(s) ? AppTheme.green : null),
+                label: Text(label),
+              ),
+            );
+        final width = recipe.width.clamp(8, maxChars < 8 ? 8 : maxChars);
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.85,
+          maxChildSize: 0.95,
+          builder: (ctx, scroll) => ListView(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            children: [
+              const Text('التحديث الشهري', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              Text('افتح ملف الشهر الجديد واعمل الخطوات بالترتيب. إعداداتك بتتحفظ للشهر الجاي.',
+                  style: TextStyle(color: hint, height: 1.5)),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: recipe.arabize,
+                onChanged: (v) => setLocal(() => recipe.arabize = v ?? false),
+                title: const Text('تعريب الأسماء الإنجليزي'),
+                subtitle: const Text('بأسماءك والقاموس بس، من غير تخمين'),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: recipe.elongate,
+                onChanged: (v) => setLocal(() => recipe.elongate = v ?? false),
+                title: const Text('مطّ الأسماء العربي لطول واحد'),
+              ),
+              if (recipe.elongate)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Slider(
+                        value: width.toDouble(),
+                        min: 8,
+                        max: (maxChars < 9 ? 9 : maxChars).toDouble(),
+                        divisions: (maxChars < 9 ? 9 : maxChars) - 8,
+                        label: '$width',
+                        onChanged: (v) => setLocal(() => recipe.width = v.round()),
+                      ),
+                    ),
+                    Text('$width حرف'),
+                  ],
+                ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: recipe.removeTest,
+                onChanged: (v) => setLocal(() => recipe.removeTest = v ?? false),
+                title: const Text('حذف القنوات التجريبية'),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: recipe.removeAdult,
+                onChanged: (v) => setLocal(() => recipe.removeAdult = v ?? false),
+                title: const Text('حذف القنوات الإباحية'),
+              ),
+              const SizedBox(height: 6),
+              const Text('الترتيب', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              SegmentedButton<MonthlySort>(
+                segments: const [
+                  ButtonSegment(value: MonthlySort.none, label: Text('زي ما هو')),
+                  ButtonSegment(value: MonthlySort.byName, label: Text('بالاسم')),
+                  ButtonSegment(value: MonthlySort.bySatellite, label: Text('بالأقمار')),
+                ],
+                selected: {recipe.sort},
+                onSelectionChanged: (v) => setLocal(() => recipe.sort = v.first),
+              ),
+              const SizedBox(height: 12),
+              step(MonthlyStep.apply, '1. طبّق الإعدادات دي على الملف', Icons.auto_fix_high_rounded),
+              if (canAddTransponders)
+                step(MonthlyStep.transponders, '2. دوّر على ترددات جديدة', Icons.settings_input_antenna_rounded),
+              step(MonthlyStep.export, '${canAddTransponders ? 3 : 2}. افحص الملف واحفظه', Icons.ios_share_rounded),
+              const SizedBox(height: 10),
+              Text('راجع القايمة قبل ما تحمّلها على الرسيفر، وخلّي معاك الملف الأصلي.',
+                  style: TextStyle(color: hint, fontSize: 12.5)),
+            ],
+          ),
+        );
+      },
     ),
   );
 }

@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/arabize/arabizer.dart';
 import '../core/categories/channel_categories.dart';
+import '../core/cleaner/channel_cleaner.dart';
 import '../core/codecs/arabic_codecs.dart';
 import '../core/data/app_data_service.dart';
 import '../core/engine/list_matcher.dart';
@@ -22,6 +23,7 @@ import '../core/sync/cloud_frequency_sync.dart';
 import '../core/tools/export_check.dart';
 import '../core/tools/learned_names.dart';
 import '../core/tools/list_tools.dart';
+import '../core/tools/monthly_update.dart';
 import '../plugins/registry.dart';
 import 'arabize_screen.dart';
 import 'channel_avatar.dart';
@@ -379,6 +381,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         return _verifyOnly();
       case EditorTool.merge:
         return _mergeFile();
+      case EditorTool.monthly:
+        return _monthly();
     }
   }
 
@@ -542,6 +546,55 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       return n == 0 ? null : 'اتحطت $n قناة في المفضلة ⭐';
     });
     if (!changed) _snack('المفضلة متظبطة خلاص.');
+  }
+
+  /// The saved monthly routine, step by step.
+  Future<void> _monthly() async {
+    final recipe = await MonthlyRecipe.load();
+    final done = <MonthlyStep>{};
+    while (mounted) {
+      final step = await showMonthlySheet(
+        context,
+        recipe,
+        maxChars: _nameLimit,
+        canAddTransponders: _plugin is TransponderAddingFormat,
+        done: done,
+      );
+      if (step == null || !mounted) return;
+      switch (step) {
+        case MonthlyStep.apply:
+          ChannelNameDictionary? dict;
+          ChannelCleaner? cleaner;
+          try {
+            dict = recipe.arabize ? await AppDataService.loadDictionary() : null;
+          } catch (_) {}
+          try {
+            cleaner = recipe.removeTest || recipe.removeAdult ? await AppDataService.loadCleaner() : null;
+          } catch (_) {}
+          await LearnedNames.instance.ensureLoaded();
+          if (!mounted) return;
+          final changed = _withUndo(() {
+            final r = MonthlyUpdate.apply(
+              _db,
+              recipe,
+              maxChars: _nameLimit,
+              dictionary: dict,
+              cleaner: cleaner,
+              learnedNames: LearnedNames.instance.map,
+              grouping: _grouping,
+            );
+            _selected.clear();
+            return r.changed ? r.describe() : null;
+          });
+          if (!changed) _snack('الملف ماكانش محتاج تغيير.');
+          done.add(step);
+        case MonthlyStep.transponders:
+          await _openTransponders();
+          done.add(step);
+        case MonthlyStep.export:
+          return _exportFile();
+      }
+    }
   }
 
   /// Adds the channels of another file of the same kind that this list
