@@ -37,10 +37,10 @@ class GxSdxParser implements ReceiverFormatPlugin {
   bool canParse(Uint8List bytes) {
     if (bytes.length <= _headerSize + 2) return false;
     final hasCdx = bytes[0] == 0x43 && bytes[1] == 0x44 && bytes[2] == 0x58 && bytes[3] == 0x00;
-    final bd = ByteData.sublistView(bytes);
-    final chipId = bd.getUint16(0x36, Endian.little);
+    // Chipset 6605 or 100 in the analysed files; other GX builds with the same
+    // container are accepted too (parse() checks every record marker).
     final hasZlib = bytes[_headerSize] == 0x78;
-    return hasCdx && (chipId == 6605 || chipId == 100) && hasZlib;
+    return hasCdx && hasZlib;
   }
 
   @override

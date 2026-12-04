@@ -1,116 +1,235 @@
-/// Approximate Arabic spelling of Latin channel names that are not in the
-/// dictionary ("Nahar Drama" -> "نهار دراما", "CBC" -> "سي بي سي").
+/// Arabic name for a Latin channel name that is not in the dictionary.
+///
+/// Words with a meaning are translated ("Nile Sport" -> "النيل الرياضية",
+/// "Al Nahar Drama" -> "النهار دراما", "Watania 2" -> "الوطنية 2"); other words
+/// are spelled as they sound ("CBC" -> "سي بي سي", "Koky" -> "كوكي").
 /// Output only uses letters that Windows-1256 and ISO-8859-6 can store.
+class Transliteration {
+  final String text;
+
+  /// At least one word was translated by meaning (not only by sound).
+  final bool meaningful;
+
+  const Transliteration(this.text, {required this.meaningful});
+}
+
 class Transliterator {
   const Transliterator();
 
-  /// Common words in channel names.
-  static const Map<String, String> words = {
-    'tv': 'تي في',
-    'channel': 'تشانل',
-    'sport': 'سبورت',
-    'sports': 'سبورتس',
-    'news': 'نيوز',
-    'drama': 'دراما',
+  /// English words translated by meaning.
+  static const Map<String, String> meaningWords = {
+    'news': 'الإخبارية',
+    'sport': 'الرياضية',
+    'sports': 'الرياضية',
+    'kids': 'للأطفال',
+    'kid': 'للأطفال',
+    'children': 'للأطفال',
     'cinema': 'سينما',
-    'cima': 'سيما',
-    'movie': 'موفي',
-    'movies': 'موفيز',
-    'film': 'فيلم',
+    'movie': 'أفلام',
+    'movies': 'أفلام',
+    'film': 'أفلام',
     'films': 'أفلام',
-    'aflam': 'أفلام',
-    'music': 'ميوزك',
-    'kids': 'كيدز',
-    'kid': 'كيد',
-    'baby': 'بيبي',
-    'junior': 'جونيور',
-    'cartoon': 'كرتون',
-    'toon': 'تون',
-    'toons': 'تونز',
-    'quran': 'القرآن',
-    'koran': 'القرآن',
-    'plus': 'بلس',
-    'max': 'ماكس',
-    'life': 'لايف',
-    'live': 'لايف',
-    'family': 'فاميلي',
+    'drama': 'دراما',
+    'series': 'مسلسلات',
+    'music': 'موسيقى',
+    'songs': 'أغاني',
     'comedy': 'كوميدي',
-    'action': 'أكشن',
-    'series': 'سيريز',
+    'family': 'العائلة',
+    'food': 'الطبخ',
+    'cooking': 'الطبخ',
+    'kitchen': 'المطبخ',
+    'documentary': 'الوثائقية',
+    'docu': 'الوثائقية',
+    'quran': 'القرآن الكريم',
+    'koran': 'القرآن الكريم',
+    'quraan': 'القرآن الكريم',
+    'islamic': 'الإسلامية',
+    'islam': 'الإسلام',
+    'life': 'الحياة',
+    'live': 'مباشر',
+    'world': 'العالم',
+    'arab': 'العربية',
+    'arabic': 'العربية',
+    'arabia': 'العربية',
+    'egypt': 'مصر',
+    'egyptian': 'المصرية',
+    'international': 'الدولية',
+    'business': 'الاقتصادية',
+    'economy': 'الاقتصادية',
+    'weather': 'الطقس',
+    'health': 'الصحة',
+    'education': 'التعليمية',
+    'educational': 'التعليمية',
+    'culture': 'الثقافية',
+    'nature': 'الطبيعة',
+    'travel': 'السياحة',
+    'tourism': 'السياحة',
+    'shopping': 'التسوق',
+    'shop': 'التسوق',
+    'fashion': 'الموضة',
+    'beauty': 'الجمال',
+    'women': 'المرأة',
+    'woman': 'المرأة',
+    'youth': 'الشباب',
+    'channel': 'قناة',
+    'radio': 'راديو',
+    'home': 'البيت',
+    'cartoon': 'كرتون',
+    'cartoons': 'كرتون',
     'classic': 'كلاسيك',
+    'history': 'التاريخ',
+    'science': 'العلوم',
+    'animals': 'الحيوانات',
+    'prophet': 'النبي',
+  };
+
+  /// Arabic words written in Latin letters, back to Arabic.
+  static const Map<String, String> arabicWords = {
+    'qahera': 'القاهرة',
+    'kahera': 'القاهرة',
+    'cairo': 'القاهرة',
+    'nas': 'الناس',
+    'hayah': 'الحياة',
+    'hayat': 'الحياة',
+    'nahar': 'النهار',
+    'mehwar': 'المحور',
+    'tahrir': 'التحرير',
+    'balad': 'البلد',
+    'sharq': 'الشرق',
+    'watan': 'وطن',
+    'aan': 'الآن',
+    'youm': 'اليوم',
+    'masriya': 'المصرية',
+    'masria': 'المصرية',
+    'masrya': 'المصرية',
     'masr': 'مصر',
     'misr': 'مصر',
-    'egypt': 'مصر',
-    'cairo': 'القاهرة',
-    'radio': 'راديو',
-    'fm': 'إف إم',
-    'hayah': 'حياة',
-    'hayat': 'حياة',
-    'nahar': 'نهار',
+    'oula': 'الأولى',
+    'aoula': 'الأولى',
+    'thania': 'الثانية',
+    'rahma': 'الرحمة',
+    'majd': 'المجد',
+    'fajr': 'الفجر',
+    'maaref': 'المعارف',
+    'resala': 'الرسالة',
+    'resalah': 'الرسالة',
+    'iqraa': 'اقرأ',
+    'iqra': 'اقرأ',
+    'hekma': 'الحكمة',
+    'safa': 'صفا',
+    'wesal': 'وصال',
+    'khalijia': 'الخليجية',
+    'khaleejia': 'الخليجية',
+    'khaleejiya': 'الخليجية',
+    'nour': 'النور',
+    'noor': 'النور',
+    'sada': 'صدى',
+    'zaman': 'زمان',
+    'tarab': 'طرب',
+    'hekayat': 'حكايات',
+    'sahra': 'سهرة',
+    'kareem': 'الكريم',
+    'karim': 'الكريم',
+    'aflam': 'أفلام',
+    'mosalsalat': 'مسلسلات',
+    'aghani': 'أغاني',
+    'watania': 'الوطنية',
+    'wataniya': 'الوطنية',
+    'ekhbaria': 'الإخبارية',
+    'ikhbaria': 'الإخبارية',
+    'ekhbariya': 'الإخبارية',
+    'riyadia': 'الرياضية',
+    'riyadiya': 'الرياضية',
+    'thaqafia': 'الثقافية',
+    'saudi': 'السعودية',
+    'saudia': 'السعودية',
+    'ksa': 'السعودية',
+    'dubai': 'دبي',
+    'sharjah': 'الشارقة',
+    'abudhabi': 'أبوظبي',
+    'oman': 'عمان',
+    'kuwait': 'الكويت',
+    'qatar': 'قطر',
+    'bahrain': 'البحرين',
+    'jordan': 'الأردن',
+    'roya': 'رؤيا',
+    'iraq': 'العراق',
+    'iraqia': 'العراقية',
+    'iraqiya': 'العراقية',
+    'sudan': 'السودان',
+    'sudania': 'السودانية',
+    'libya': 'ليبيا',
+    'yemen': 'اليمن',
+    'syria': 'سوريا',
+    'souria': 'سوريا',
+    'lebanon': 'لبنان',
+    'maroc': 'المغرب',
+    'morocco': 'المغرب',
+    'algerie': 'الجزائر',
+    'algeria': 'الجزائر',
+    'tunisia': 'تونس',
+    'tunisie': 'تونس',
+    'palestine': 'فلسطين',
+    'gaza': 'غزة',
+    'quds': 'القدس',
+    'nile': 'النيل',
+    'alexandria': 'الإسكندرية',
+    'sahara': 'الصحراء',
+    'bahr': 'البحر',
+    'mekameleen': 'مكملين',
+    'sunnah': 'السنة',
+    'sunna': 'السنة',
+    'tafsir': 'التفسير',
+    'hadith': 'الحديث',
+    'dawah': 'الدعوة',
+    'nada': 'الندى',
+    'insan': 'الإنسان',
+    'ahly': 'الأهلي',
+    'zamalek': 'الزمالك',
+  };
+
+  /// Words with a usual Arabic spelling but no translation (brands, English).
+  static const Map<String, String> soundWords = {
+    'tv': 'تي في',
+    'plus': 'بلس',
+    'max': 'ماكس',
     'one': 'وان',
     'two': 'تو',
     'on': 'أون',
-    'world': 'ورلد',
-    'gold': 'جولد',
     'star': 'ستار',
     'stars': 'ستارز',
     'top': 'توب',
-    'home': 'هوم',
-    'food': 'فود',
-    'cooking': 'كوكينج',
-    'travel': 'ترافل',
-    'show': 'شو',
+    'gold': 'جولد',
     'time': 'تايم',
-    'arab': 'عرب',
-    'arabic': 'عربي',
-    'islam': 'إسلام',
-    'islamic': 'إسلامي',
-    'sunnah': 'السنة',
+    'show': 'شو',
     'media': 'ميديا',
-    'shopping': 'شوبينج',
-    'shop': 'شوب',
     'tube': 'تيوب',
     'net': 'نت',
     'zone': 'زون',
     'box': 'بوكس',
-    'nile': 'نايل',
     'sat': 'سات',
     'mix': 'ميكس',
     'hits': 'هيتس',
     'hit': 'هيت',
     'love': 'لاف',
-    'zaman': 'زمان',
-    'beauty': 'بيوتي',
-    'fashion': 'فاشون',
-    'health': 'هيلث',
-    'mosalsalat': 'مسلسلات',
-    'aghani': 'أغاني',
-    'tarab': 'طرب',
-    'nour': 'نور',
-    'noor': 'نور',
-    'rahma': 'رحمة',
-    'iqraa': 'اقرأ',
-    'iqra': 'اقرأ',
-    'balad': 'بلد',
-    'watan': 'وطن',
-    'sada': 'صدى',
     'lady': 'ليدي',
     'today': 'توداي',
     'first': 'فيرست',
     'new': 'نيو',
     'hd': 'إتش دي',
-    'kareem': 'كريم',
-    'karim': 'كريم',
-    'quraan': 'القرآن',
-    'bein': 'بي إن',
     'sky': 'سكاي',
-    'arabia': 'عربية',
-    'arabiya': 'العربية',
-    'khalijia': 'خليجية',
-    'khaleejia': 'خليجية',
-    'aan': 'الآن',
+    'bein': 'بي إن',
+    'toon': 'تون',
+    'toons': 'تونز',
+    'baby': 'بيبي',
+    'junior': 'جونيور',
+    'cima': 'سيما',
+    'fm': 'إف إم',
     'tamer': 'تامر',
   };
+
+  /// Every known word (used by tests and the dictionary of the UI).
+  static String? knownWord(String lower) => meaningWords[lower] ?? arabicWords[lower] ?? soundWords[lower];
 
   static const Map<String, String> letterNames = {
     'a': 'إيه',
@@ -193,38 +312,27 @@ class Transliterator {
 
   static const String _vowels = 'aeiou';
 
-  /// Arabic spelling of [name], or null when it has no Latin letters or is
+  /// Arabic name for [name], or null when it has no Latin letters or is
   /// already Arabic.
-  String? transliterate(String name) {
-    if (RegExp(r'[؀-ۿ]').hasMatch(name)) return null;
+  Transliteration? translate(String name) {
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(name)) return null;
     if (!RegExp(r'[A-Za-z]').hasMatch(name)) return null;
     final allCaps = name == name.toUpperCase();
 
     // Words and letter/digit runs: "MBC2+" -> MBC, 2, +
     final tokens = RegExp(r'[A-Za-z]+|\d+|\+').allMatches(name).map((m) => m.group(0)!).toList();
     final out = <String>[];
+    var meaningful = false;
     var joinNext = false;
     for (var i = 0; i < tokens.length; i++) {
       final t = tokens[i];
-      String ar;
       final lower = t.toLowerCase();
-      if (t == '+') {
-        ar = 'بلس';
-      } else if (RegExp(r'^\d+$').hasMatch(t)) {
-        ar = t;
-      } else if ((lower == 'al' || lower == 'el') &&
-          i + 1 < tokens.length &&
-          RegExp(r'^[A-Za-z]').hasMatch(tokens[i + 1])) {
+      if ((lower == 'al' || lower == 'el') && i + 1 < tokens.length && RegExp(r'^[A-Za-z]').hasMatch(tokens[i + 1])) {
         joinNext = true;
         continue;
-      } else if (words.containsKey(lower)) {
-        ar = words[lower]!;
-      } else if (_isAcronym(t, allCaps)) {
-        ar = lower.split('').map((c) => letterNames[c]!).join(' ');
-      } else {
-        ar = _phonetic(lower);
-        if (ar.isEmpty) ar = lower.split('').map((c) => letterNames[c]!).join(' ');
       }
+      final (ar, meant) = _word(t, allCaps);
+      meaningful |= meant;
       if (joinNext) {
         // "Al Nahar" -> "النهار"; an existing "ال" is not doubled.
         out.add(ar.startsWith('ال') ? ar : 'ال$ar');
@@ -234,7 +342,36 @@ class Transliterator {
       }
     }
     final result = out.join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-    return result.isEmpty ? null : result;
+    return result.isEmpty ? null : Transliteration(result, meaningful: meaningful);
+  }
+
+  /// Text of [translate], for callers that do not need the level.
+  String? transliterate(String name) => translate(name)?.text;
+
+  /// One token: (Arabic, translated by meaning).
+  (String, bool) _word(String t, bool nameAllCaps) {
+    if (t == '+') return ('بلس', false);
+    if (RegExp(r'^\d+$').hasMatch(t)) return (t, false);
+    final lower = t.toLowerCase();
+    final meant = meaningWords[lower] ?? arabicWords[lower];
+    if (meant != null) return (meant, true);
+    final sound = soundWords[lower];
+    if (sound != null) return (sound, false);
+    // "Elsharq" / "Alhayah" -> "ال" + word.
+    if (lower.length >= 5 && (lower.startsWith('el') || lower.startsWith('al')) && !_vowels.contains(lower[2])) {
+      final rest = lower.substring(2);
+      final known = meaningWords[rest] ?? arabicWords[rest];
+      if (known != null) return (known.startsWith('ال') ? known : 'ال$known', true);
+    }
+    // "RoyaTV", "NileSport": camel case words.
+    final parts = RegExp(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])').allMatches(t).map((m) => m.group(0)!).toList();
+    if (parts.length > 1) {
+      final words = [for (final p in parts) _word(p, nameAllCaps)];
+      return (words.map((w) => w.$1).join(' '), words.any((w) => w.$2));
+    }
+    if (_isAcronym(t, nameAllCaps)) return (lower.split('').map((c) => letterNames[c]!).join(' '), false);
+    final ar = _phonetic(lower);
+    return (ar.isEmpty ? lower.split('').map((c) => letterNames[c]!).join(' ') : ar, false);
   }
 
   bool _isAcronym(String t, bool nameAllCaps) {
@@ -249,7 +386,7 @@ class Transliterator {
   String _phonetic(String word) {
     // "Elsharq" -> "ال" + "sharq".
     if (word.length >= 6 && (word.startsWith('el') || word.startsWith('al')) && !_vowels.contains(word[2])) {
-      final rest = words[word.substring(2)] ?? _phonetic(word.substring(2));
+      final rest = knownWord(word.substring(2)) ?? _phonetic(word.substring(2));
       return rest.startsWith('ال') ? rest : 'ال$rest';
     }
     // Collapse doubled consonants ("rotanna" -> "rotana"); "ee"/"oo" stay.

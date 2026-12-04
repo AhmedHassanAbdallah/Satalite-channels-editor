@@ -137,9 +137,7 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
       payload.add(t.rawRecord);
     }
     for (final ch in [...db.tvChannels, ...db.radioChannels]) {
-      final rec = Uint8List.fromList(ch.rawRecord);
-      rec.setRange(2, 40, _encodeText(ch.name, 38));
-      payload.add(rec);
+      payload.add(_patchChannelName(ch));
     }
     payload.add(db.rawTailSection);
 
@@ -164,8 +162,7 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
         .toBytes();
   }
 
-  String _satName(Uint8List raw) =>
-      _decodeText(raw.sublist(_satNameStart, _satNameStart + _satNameField)).trim();
+  String _satName(Uint8List raw) => _decodeText(raw.sublist(_satNameStart, _satNameStart + _satNameField)).trim();
 
   /// Original record when the name is unchanged; otherwise only the name
   /// bytes are rewritten (the checksum is recomputed by export()).
@@ -190,18 +187,17 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
     return slice[0] == 0x02 ? Iso88596Codec.decode(slice.sublist(1)) : Iso88596Codec.decode(slice);
   }
 
-  Uint8List _encodeText(String text, int fixedLen) {
-    final out = Uint8List(fixedLen);
-    if (containsArabic(text)) {
-      out[0] = 0x02;
-      final enc = Iso88596Codec.encode(text);
-      final n = enc.length > fixedLen - 2 ? fixedLen - 2 : enc.length;
-      out.setRange(1, 1 + n, enc);
-    } else {
-      final enc = Iso88596Codec.encode(text);
-      final n = enc.length > fixedLen - 1 ? fixedLen - 1 : enc.length;
-      out.setRange(0, n, enc);
-    }
+  /// Original record when the name is unchanged; otherwise only the old and
+  /// new name bytes of the 38-byte field (2..39) are rewritten.
+  Uint8List _patchChannelName(Channel ch) {
+    final rec = ch.rawRecord;
+    if (ch.name == _decodeText(rec.sublist(2, 40)).trimRight()) return rec;
+    final out = Uint8List.fromList(rec);
+    final body = Iso88596Codec.encode(ch.name);
+    final arabic = containsArabic(ch.name);
+    final max = arabic ? 36 : 37;
+    final enc = [if (arabic) 0x02, ...(body.length > max ? body.sublist(0, max) : body)];
+    writeTextField(out, 2, 38, enc);
     return out;
   }
 }

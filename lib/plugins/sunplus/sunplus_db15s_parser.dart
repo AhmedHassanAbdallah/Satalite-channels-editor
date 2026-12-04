@@ -1,23 +1,79 @@
 import 'dart:typed_data';
+
 import '../../core/codecs/arabic_codecs.dart';
+import '../../core/codecs/dvb_text.dart';
 import '../../core/codecs/text_field.dart';
 import '../../core/models/receiver_database.dart';
 
-/// Supports Sunplus db15S (.bin) files (Daqi, Vanilla HSP V1/V2/V3/2517,
-/// Multistream 1/2/3/4, 90% 702, BlueMenu, NET_1TN_LED, etc.).
-/// Automatically solves (satSize, tpSize, channelSize, tailSize) per firmware variant.
+/// Record layout of one db15 firmware build (sizes are not stored in the file).
+class Db15Layout {
+  final int satSz;
+  final int tpSz;
+  final int chSz;
+  final bool combo;
+
+  /// Seen in the analysed reference files (others are a last-resort guess).
+  final bool known;
+
+  const Db15Layout(this.satSz, this.tpSz, this.chSz, {this.combo = false, this.known = true});
+
+  /// Transponder fields start after an optional 16-byte name.
+  int get tpCore => combo ? tpSz - 36 : (tpSz >= 32 ? 16 : (tpSz == 20 ? 4 : 0));
+  int get tpFreq => tpCore + (combo ? 4 : 0);
+  int get tpSr => tpCore + (combo ? 8 : 2);
+  int get tpSat => tpCore + (combo ? 10 : 4);
+  int get tpPol => tpCore + (combo ? 3 : 8);
+
+  /// Channel: standard = [flag][kind][42-byte name][body];
+  /// combo = [40/80-byte name][flag][kind][u16 number][body].
+  int get chBody => combo && chSz >= 148 ? 84 : 44;
+  int get chNameOff => combo ? 0 : 2;
+  int get chNameLen => combo ? chBody - 4 : 42;
+  int get chKindOff => (combo ? chNameLen : 0) + 1;
+
+  /// Longest name in bytes (marker included): 39 characters after the marker
+  /// like the receiver menu, and room for a terminator in short fields.
+  int get maxNameBytes => chNameLen - 2 < 40 ? chNameLen - 2 : 40;
+
+  /// The "Daki" builds whose edits were confirmed byte for byte against
+  /// another editor; they mark user-edited names with body+10 bit 0x20.
+  bool get confirmed => !combo && satSz == 36 && tpSz == 36 && (chSz == 92 || chSz == 104);
+
+  @override
+  String toString() => '${combo ? 'Combo ' : ''}$satSz/$tpSz/$chSz';
+}
+
+/// Sunplus "db15" (.bin) channel databases: Daqi/Dakki, Vanilla HSP V1–V3,
+/// Multistream 1–3, NET-1TN-LED, BlueMenu, Royal / Star Net, 90% 702, and the
+/// Combo 4M / 8M / 16M / 2517 builds.
+///
+/// Field map from the analysis of 124 reference files (git history:
+/// docs/formats/sunplus-db15.md). Only the record sizes seen in those files
+/// are accepted first, and the content must confirm the layout (≥ 97 % of
+/// transponders and channels plausible).
 class SunplusDb15sParser implements ReceiverFormatPlugin {
   static const int _headerSize = 24;
+  static const double _minScore = 0.97;
+
+  static final List<Db15Layout> knownLayouts = [
+    for (final s in [36, 32])
+      for (final t in [36, 32, 20, 16])
+        for (final c in [92, 88, 96, 100, 104]) Db15Layout(s, t, c),
+    const Db15Layout(32, 52, 108, combo: true), // Combo 4M
+    const Db15Layout(32, 52, 112, combo: true), // Combo 8M
+    const Db15Layout(32, 36, 112, combo: true), // Combo 16M Multistream
+    const Db15Layout(36, 52, 148, combo: true), // Combo2517
+  ];
 
   @override
   String get formatId => 'sunplus_db15s';
 
   @override
-  String get displayName => 'Sunplus db15S (.bin)';
+  String get displayName => 'Sunplus db15 (.bin)';
 
-  /// 38-byte (records < 88 B) or 42-byte name field, minus marker and terminator.
+  /// 39 characters in most builds; Combo 108/112 fields hold 37.
   @override
-  int get maxNameChars => 36;
+  int get maxNameChars => 37;
 
   /// Satellite name: 16 bytes at +4 (Latin as is, Arabic 0x02 + ISO-8859-6).
   static const int _satNameStart = 4;
@@ -32,11 +88,85 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
   @override
   bool canParse(Uint8List bytes) {
     if (bytes.length < 128) return false;
-    return bytes[0] == 0x64 && // 'd'
-        bytes[1] == 0x62 && // 'b'
-        bytes[2] == 0x31 && // '1'
-        bytes[3] == 0x35 && // '5'
-        bytes[4] == 0x53; // 'S'
+    return bytes[0] == 0x64 && bytes[1] == 0x62 && bytes[2] == 0x31 && bytes[3] == 0x35; // "db15"
+  }
+
+  static int _u16(Uint8List b, int o) => b[o] | (b[o + 1] << 8);
+
+  /// Fraction of transponders (plausible frequency, valid satellite) and
+  /// channels (TV/radio kind byte, valid transponder) that fit [l].
+  static double _score(Uint8List d, Db15Layout l, int sats, int tps, int tv, int radio) {
+    var ok = 0, n = 0;
+    final tp0 = _headerSize + l.satSz * sats;
+    for (var i = 0; i < tps; i++) {
+      final o = tp0 + l.tpSz * i;
+      final f = _u16(d, o + l.tpFreq);
+      n++;
+      final freqOk = (f >= 10000 && f <= 13000) || (f >= 3000 && f <= 4300);
+      if (freqOk && _u16(d, o + l.tpSat) < (sats > 0 ? sats : 1)) ok++;
+    }
+    final ch0 = tp0 + l.tpSz * tps;
+    for (var k = 0; k < tv + radio; k++) {
+      final o = ch0 + l.chSz * k;
+      n++;
+      if (d[o + l.chKindOff] == (k < tv ? 1 : 2) && _u16(d, o + l.chBody) < (tps > 0 ? tps : 1)) ok++;
+    }
+    return n == 0 ? 0 : ok / n;
+  }
+
+  /// Layout and tail size; throws when no layout is confirmed by the content.
+  static (Db15Layout, int) detectLayout(Uint8List d, int sats, int tps, int tv, int radio) {
+    final total = tv + radio;
+    Db15Layout? bestLayout;
+    var bestTail = 0;
+    var bestScore = -1.0;
+    var ambiguous = false;
+
+    void consider(Db15Layout l, int tail) {
+      final size = _headerSize + l.satSz * sats + l.tpSz * tps + l.chSz * total + tail;
+      if (size != d.length) return;
+      final s = _score(d, l, sats, tps, tv, radio);
+      if (s < _minScore) return;
+      if (s > bestScore) {
+        bestLayout = l;
+        bestTail = tail;
+        bestScore = s;
+        ambiguous = false;
+      } else if (s == bestScore) {
+        ambiguous = true;
+      }
+    }
+
+    const tails = [0, 2, 4, 532, 568];
+    for (final tail in tails) {
+      for (final l in knownLayouts) {
+        consider(l, tail);
+      }
+      if (bestLayout != null) break;
+    }
+    if (bestLayout == null) {
+      // Unknown build: standard field map with any plausible record sizes.
+      for (final tail in tails) {
+        for (final s in [32, 36, 40, 44, 48, 52]) {
+          for (final t in [16, 20, 24, 28, 32, 36, 40, 44, 48]) {
+            for (var c = 80; c <= 160; c += 4) {
+              consider(Db15Layout(s, t, c, known: false), tail);
+            }
+          }
+        }
+        if (bestLayout != null) break;
+      }
+    }
+    final l = bestLayout;
+    if (l == null) {
+      throw FormatException(
+        'نوع ملف Sunplus ده لسه مش متحلّل ($sats قمر، $tps تردد، $total قناة، ${d.length} بايت). ابعته علشان نضيفه.',
+      );
+    }
+    if (ambiguous) {
+      throw FormatException('مش قادرين نحدد شكل سجلات الملف ده بدقة ($l).');
+    }
+    return (l, bestTail);
   }
 
   @override
@@ -46,115 +176,76 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     final tvCount = bd.getUint32(12, Endian.little);
     final radioCount = bd.getUint32(16, Endian.little);
     final satCount = bd.getUint32(20, Endian.little);
-    final totalCh = tvCount + radioCount;
-
-    final layout = _detectLayout(bytes, satCount, tpCount, totalCh);
-    if (layout == null) {
-      throw const FormatException(
-        'تعذر تحديد أبعاد سجلات ملف Sunplus db15S هذا تلقائياً.',
-      );
+    if (tpCount > 20000 || tvCount > 50000 || radioCount > 50000 || satCount > 1000) {
+      throw const FormatException('أرقام الهيدر في ملف Sunplus مش منطقية.');
     }
+    final (l, tailSz) = detectLayout(bytes, satCount, tpCount, tvCount, radioCount);
+    var offset = _headerSize;
 
-    final (satSz, tpSz, chSz, tailSz, freqOff) = layout;
-    int offset = _headerSize;
-
-    // 1. Satellites
     final satellites = <Satellite>[];
-    for (int i = 0; i < satCount; i++) {
-      final rawSat = Uint8List.fromList(bytes.sublist(offset, offset + satSz));
-      satellites.add(
-        Satellite(
-          id: i,
-          name: _satName(rawSat),
-          rawBytes: rawSat,
-          orbitalPosition: _orbitalPosition(rawSat),
-        ),
-      );
-      offset += satSz;
+    for (var i = 0; i < satCount; i++) {
+      final raw = Uint8List.fromList(bytes.sublist(offset, offset + l.satSz));
+      satellites.add(Satellite(id: i, name: _satName(raw), rawBytes: raw, orbitalPosition: _orbitalPosition(raw)));
+      offset += l.satSz;
     }
 
-    // 2. Transponders
     final transponders = <Transponder>[];
-    for (int i = 0; i < tpCount; i++) {
-      final rawTp = Uint8List.fromList(bytes.sublist(offset, offset + tpSz));
-      final tbd = ByteData.sublistView(rawTp);
-      final freq = tbd.getUint16(freqOff, Endian.little);
-      final sr = tbd.getUint16(freqOff + 2, Endian.little);
-      final polByte = rawTp[freqOff + 8];
-      // Satellite index: u16 at core +4 (standard family, see the db15 notes
-      // in git history: docs/formats/sunplus-db15.md). Read only.
-      final satIdx = freqOff + 6 <= tpSz ? tbd.getUint16(freqOff + 4, Endian.little) : -1;
-      transponders.add(
-        Transponder(
-          id: i,
-          satId: satIdx < satCount ? satIdx : -1,
-          frequencyMhz: freq,
-          symbolRate: sr,
-          polarity: polByte == 0 ? Polarity.vertical : Polarity.horizontal,
-          flags: polByte,
-          rawRecord: rawTp,
-        ),
-      );
-      offset += tpSz;
+    for (var i = 0; i < tpCount; i++) {
+      final raw = Uint8List.fromList(bytes.sublist(offset, offset + l.tpSz));
+      final satIdx = _u16(raw, l.tpSat);
+      final pol = raw[l.tpPol];
+      transponders.add(Transponder(
+        id: i,
+        satId: satIdx < satCount ? satIdx : -1,
+        frequencyMhz: _u16(raw, l.tpFreq),
+        symbolRate: _u16(raw, l.tpSr),
+        polarity: pol == 1 ? Polarity.horizontal : Polarity.vertical,
+        flags: pol,
+        rawRecord: raw,
+      ));
+      offset += l.tpSz;
     }
 
-    // 3. Channels (TV + Radio)
     final tvChannels = <Channel>[];
     final radioChannels = <Channel>[];
-
-    for (int i = 0; i < totalCh; i++) {
-      final rawCh = Uint8List.fromList(bytes.sublist(offset, offset + chSz));
-      final cbd = ByteData.sublistView(rawCh);
-      final nameFieldLen = chSz >= 88 ? 42 : 38;
-      final nameBytes = rawCh.sublist(2, 2 + nameFieldLen);
-      final name = _decodeSunplusText(nameBytes);
-
-      final tpId = cbd.getUint16(44, Endian.little);
-      final pmtPid = cbd.getUint16(46, Endian.little);
-      final vpid = cbd.getUint16(56, Endian.little);
-      final pcrPid = cbd.getUint16(80, Endian.little);
-      final sid = cbd.getUint16(82, Endian.little);
-
-      final isRadio = i >= tvCount || vpid == 0x1FFF;
+    for (var i = 0; i < tvCount + radioCount; i++) {
+      final raw = Uint8List.fromList(bytes.sublist(offset, offset + l.chSz));
+      final body = l.chBody;
+      final nameBytes = DvbText.fieldBytes(raw, l.chNameOff, l.chNameLen);
+      final isRadio = i >= tvCount;
       final ch = Channel(
         originalIndex: i,
-        name: name.trimRight(),
-        vpid: vpid,
-        pcrPid: pcrPid,
-        sid: sid,
-        pmtPid: pmtPid,
-        tpId: tpId,
+        name: DvbText.decode(nameBytes).trimRight(),
+        tpId: _u16(raw, body),
+        sid: _u16(raw, body + 2),
+        vpid: _u16(raw, body + 12),
+        pcrPid: _u16(raw, body + 36),
+        pmtPid: _u16(raw, body + 38),
         isRadio: isRadio,
-        rawRecord: rawCh,
-        originalNamePrefix: nameBytes.isNotEmpty && nameBytes[0] == 0x02 ? 0x02 : 0x00,
+        rawRecord: raw,
+        originalNamePrefix: nameBytes.isEmpty ? 0 : nameBytes[0],
       );
-
-      if (isRadio) {
-        radioChannels.add(ch);
-      } else {
-        tvChannels.add(ch);
-      }
-      offset += chSz;
+      (isRadio ? radioChannels : tvChannels).add(ch);
+      offset += l.chSz;
     }
-
-    final tail = Uint8List.fromList(bytes.sublist(offset));
 
     return ReceiverDatabase(
       formatId: formatId,
-      formatLabel: 'Sunplus db15S (CH=${chSz}B)',
+      formatLabel: 'Sunplus db15 ($l${l.known ? '' : '، غير مؤكد'})',
       sourceFileName: fileName,
       rawFileHeader: Uint8List.fromList(bytes.sublist(0, _headerSize)),
       satellites: satellites,
       transponders: transponders,
       tvChannels: tvChannels,
       radioChannels: radioChannels,
-      rawTailSection: tail,
-      formatMeta: {'satSz': satSz, 'tpSz': tpSz, 'chSz': chSz, 'tailSz': tailSz},
+      rawTailSection: Uint8List.fromList(bytes.sublist(offset)),
+      formatMeta: {'layout': l, 'satSz': l.satSz, 'tpSz': l.tpSz, 'chSz': l.chSz, 'tailSz': tailSz},
     );
   }
 
   @override
   Uint8List export(ReceiverDatabase db) {
+    final l = db.formatMeta['layout'] as Db15Layout;
     final out = BytesBuilder(copy: false);
     final hdr = Uint8List.fromList(db.rawFileHeader);
     final hbd = ByteData.sublistView(hdr);
@@ -170,69 +261,43 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     for (final t in db.transponders) {
       out.add(t.rawRecord);
     }
-
     for (final ch in [...db.tvChannels, ...db.radioChannels]) {
-      final rec = Uint8List.fromList(ch.rawRecord);
-      // Same name field length as parse(): never touch bytes outside it.
-      final nameFieldLen = rec.length >= 88 ? 42 : 38;
-      final encoded = _encodeSunplusText(ch.name, nameFieldLen);
-      rec.setRange(2, 2 + nameFieldLen, encoded);
-      out.add(rec);
+      out.add(_patchChannelName(ch, l));
     }
-
     out.add(db.rawTailSection);
     return out.toBytes();
   }
 
-  (int, int, int, int, int)? _detectLayout(
-    Uint8List d,
-    int satC,
-    int tpC,
-    int totalCh,
-  ) {
-    if (totalCh == 0 || tpC == 0) return null;
-    final bd = ByteData.sublistView(d);
-    for (final tailSz in [0, 532, 2, 4, 568]) {
-      for (final satSz in [36, 32, 40, 44, 48, 52]) {
-        final tp0 = _headerSize + satC * satSz;
-        if (tp0 + 80 >= d.length) continue;
-        for (final tpSz in [36, 32, 16, 20, 24, 28, 40, 44, 48]) {
-          final rem = d.length - tailSz - _headerSize - satC * satSz - tpC * tpSz;
-          if (rem > 0 && rem % totalCh == 0) {
-            final chSz = rem ~/ totalCh;
-            if (chSz >= 80 && chSz <= 128 && chSz % 4 == 0) {
-              for (final foff in [16, 0, 20]) {
-                if (foff + 2 <= tpSz && tp0 + tpSz + foff + 2 <= d.length) {
-                  final f0 = bd.getUint16(tp0 + foff, Endian.little);
-                  final f1 = bd.getUint16(tp0 + tpSz + foff, Endian.little);
-                  if (f0 >= 3000 && f0 <= 13000 && f1 >= 3000 && f1 <= 13000) {
-                    return (satSz, tpSz, chSz, tailSz, foff);
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+  /// Original record when the name is unchanged; otherwise only the old and
+  /// new name bytes are rewritten (some builds keep a channel number right
+  /// after a short name, which must survive).
+  Uint8List _patchChannelName(Channel ch, Db15Layout l) {
+    final rec = ch.rawRecord;
+    final old = DvbText.fieldBytes(rec, l.chNameOff, l.chNameLen);
+    if (ch.name == DvbText.decode(old).trimRight()) return rec;
+    final out = Uint8List.fromList(rec);
+    var enc = DvbText.encode(ch.name, originalMarker: old.isEmpty ? null : old[0]);
+    if (enc.length > l.maxNameBytes) enc = enc.sublist(0, l.maxNameBytes);
+    final clear = old.length > enc.length ? old.length : enc.length;
+    for (var i = 0; i < clear && i < l.chNameLen; i++) {
+      out[l.chNameOff + i] = 0;
     }
-    return null;
+    out.setRange(l.chNameOff, l.chNameOff + enc.length, enc);
+    if (l.confirmed) out[l.chBody + 10] |= 0x20; // "name edited by the user"
+    return out;
   }
 
-  String _satName(Uint8List rawSat) =>
-      _decodeSunplusText(rawSat.sublist(_satNameStart, rawSat.length < 28 ? rawSat.length : 28)).trim();
+  String _satName(Uint8List raw) => DvbText.decode(DvbText.fieldBytes(raw, _satNameStart, _satNameField)).trim();
 
   /// Orbital position: u16 tenths of a degree at S-12, West when byte 0 has
-  /// bit 0x10 (db15 notes in git history). Read only, used for grouping.
-  double? _orbitalPosition(Uint8List rawSat) {
-    if (rawSat.length < 16) return null;
-    final tenths = ByteData.sublistView(rawSat).getUint16(rawSat.length - 12, Endian.little);
+  /// bit 0x10. Read only, used for grouping. Null for non-satellite entries.
+  double? _orbitalPosition(Uint8List raw) {
+    if (raw.length < 16) return null;
+    final tenths = _u16(raw, raw.length - 12);
     if (tenths == 0 || tenths > 1800) return null;
-    final deg = tenths / 10;
-    return (rawSat[0] & 0x10) != 0 ? -deg : deg;
+    return (raw[0] & 0x10) != 0 ? -tenths / 10 : tenths / 10;
   }
 
-  /// Original record when the name is unchanged; otherwise only the name
-  /// bytes are rewritten.
   Uint8List _patchSatName(Satellite s) {
     final name = s.name.trim();
     if (s.rawBytes.length < _satNameStart + _satNameField || name == _satName(s.rawBytes)) {
@@ -240,38 +305,14 @@ class SunplusDb15sParser implements ReceiverFormatPlugin {
     }
     final rec = Uint8List.fromList(s.rawBytes);
     final List<int> enc;
+    final body = Iso88596Codec.encode(name);
     if (containsArabic(name)) {
-      final body = Iso88596Codec.encode(name);
       final max = maxSatelliteNameChars - 1;
       enc = [0x02, ...(body.length > max ? body.sublist(0, max) : body)];
     } else {
-      final body = Iso88596Codec.encode(name);
       enc = body.length > maxSatelliteNameChars ? body.sublist(0, maxSatelliteNameChars) : body;
     }
     writeTextField(rec, _satNameStart, _satNameField, enc);
     return rec;
-  }
-
-  String _decodeSunplusText(List<int> slice) {
-    if (slice.isEmpty) return '';
-    if (slice[0] == 0x02) {
-      return Iso88596Codec.decode(slice.sublist(1));
-    }
-    return Iso88596Codec.decode(slice);
-  }
-
-  Uint8List _encodeSunplusText(String text, int fixedLen) {
-    final out = Uint8List(fixedLen);
-    if (containsArabic(text)) {
-      out[0] = 0x02;
-      final enc = Iso88596Codec.encode(text);
-      final maxCopy = enc.length > fixedLen - 2 ? fixedLen - 2 : enc.length;
-      out.setRange(1, 1 + maxCopy, enc);
-    } else {
-      final enc = Iso88596Codec.encode(text);
-      final maxCopy = enc.length > fixedLen - 1 ? fixedLen - 1 : enc.length;
-      out.setRange(0, maxCopy, enc);
-    }
-    return out;
   }
 }

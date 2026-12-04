@@ -42,13 +42,15 @@ Uint8List _buildFile() {
     for (var i = 0; i < chSz; i++) {
       ch.setUint8(i, 0xA5); // "unknown" bytes that must survive export
     }
+    ch.setUint8(0, 0); // flag
+    ch.setUint8(1, 1); // kind: TV
     for (var i = 2; i < 44; i++) {
       ch.setUint8(i, 0);
     }
     name.codeUnits.asMap().forEach((i, c) => ch.setUint8(2 + i, c));
     ch.setUint16(44, tp, Endian.little);
     ch.setUint16(56, 0x0100, Endian.little); // video PID (not radio)
-    ch.setUint16(82, sid, Endian.little);
+    ch.setUint16(46, sid, Endian.little); // body + 2
     b.add(ch.buffer.asUint8List());
   }
   return b.toBytes();

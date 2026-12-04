@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 import '../../core/models/receiver_database.dart';
 
+/// Original text of each parsed JSON object: unchanged objects are written
+/// back exactly as they were (spacing, number spelling, unknown fields).
+final Expando<String> _rawText = Expando<String>('chl raw text');
+
 /// Supports Chmax (.chl) concatenated UTF-8 JSON channel lists.
 class ChmaxChlParser implements ReceiverFormatPlugin {
   @override
@@ -42,12 +46,17 @@ class ChmaxChlParser implements ReceiverFormatPlugin {
       if (type == 'index' || type == 'fav') {
         preservedMetaObjects.add(obj);
       } else if (type == 'sat') {
+        // Angle: 0-3599 tenths, unsigned (3530 = 7.0° West).
+        final angle = (obj['Angle'] as num?)?.toInt();
         satellites.add(
           Satellite(
             id: (obj['Index'] as num).toInt(),
             name: (obj['Name'] ?? '').toString(),
             rawBytes: Uint8List(0),
             extraJson: obj,
+            orbitalPosition: angle == null || angle <= 0 || angle >= 3600
+                ? null
+                : (angle > 1800 ? -(3600 - angle) / 10 : angle / 10),
           ),
         );
       } else if (type == 'tp') {
@@ -106,41 +115,43 @@ class ChmaxChlParser implements ReceiverFormatPlugin {
 
     for (final obj in metaObjects) {
       if (obj['Type'] == 'index') {
-        final copy = Map<String, dynamic>.from(obj);
-        copy['Sat'] = db.satellites.length;
-        copy['TP'] = db.transponders.length;
-        copy['ChTV'] = db.tvChannels.length;
-        copy['CHRadio'] = db.radioChannels.length;
-        buf.write(jsonEncode(copy));
+        _write(buf, obj, {
+          'Sat': db.satellites.length,
+          'TP': db.transponders.length,
+          'ChTV': db.tvChannels.length,
+          'CHRadio': db.radioChannels.length,
+        });
       } else {
-        buf.write(jsonEncode(obj));
+        _write(buf, obj, const {});
       }
     }
 
     for (final s in db.satellites) {
-      final obj = Map<String, dynamic>.from(s.extraJson ?? {});
-      obj['Name'] = s.name;
-      buf.write(jsonEncode(obj));
+      _write(buf, s.extraJson ?? {}, {'Name': s.name});
     }
     for (final t in db.transponders) {
-      buf.write(jsonEncode(t.extraJson));
+      _write(buf, t.extraJson ?? {}, const {});
     }
-    for (int i = 0; i < db.tvChannels.length; i++) {
-      final ch = db.tvChannels[i];
-      final obj = Map<String, dynamic>.from(ch.extraJson ?? {});
-      obj['Index'] = i;
-      obj['Name'] = ch.name;
-      buf.write(jsonEncode(obj));
-    }
-    for (int i = 0; i < db.radioChannels.length; i++) {
-      final ch = db.radioChannels[i];
-      final obj = Map<String, dynamic>.from(ch.extraJson ?? {});
-      obj['Index'] = i;
-      obj['Name'] = ch.name;
-      buf.write(jsonEncode(obj));
+    for (final list in [db.tvChannels, db.radioChannels]) {
+      for (int i = 0; i < list.length; i++) {
+        final ch = list[i];
+        _write(buf, ch.extraJson ?? {}, {'Index': i, 'Name': ch.name});
+      }
     }
 
     return Uint8List.fromList(utf8.encode(buf.toString()));
+  }
+
+  /// Writes [obj] with [changes]: its original text when nothing changed,
+  /// otherwise compact JSON with the fields in their original order.
+  void _write(StringBuffer buf, Map<String, dynamic> obj, Map<String, Object> changes) {
+    final raw = _rawText[obj];
+    final changed = changes.entries.any((e) => obj[e.key] != e.value);
+    if (raw != null && !changed) {
+      buf.write(raw);
+      return;
+    }
+    buf.write(jsonEncode({...obj, ...changes}));
   }
 
   List<Map<String, dynamic>> _parseConcatenatedJson(String input) {
@@ -170,7 +181,10 @@ class ChmaxChlParser implements ReceiverFormatPlugin {
       } else if (ch == '}') {
         depth--;
         if (depth == 0 && start != -1) {
-          result.add(jsonDecode(input.substring(start, i + 1)) as Map<String, dynamic>);
+          final raw = input.substring(start, i + 1);
+          final obj = jsonDecode(raw) as Map<String, dynamic>;
+          _rawText[obj] = raw;
+          result.add(obj);
           start = -1;
         }
       }
