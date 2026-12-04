@@ -12,6 +12,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      # Publishing the APK on the Releases page.
+      contents: write
+    env:
+      HAS_RELEASE_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -38,12 +43,54 @@ jobs:
       - name: Test
         run: flutter test
 
-      - name: Build debug APK
-        run: flutter build apk --debug || (echo "Retrying after a network error..." && sleep 60 && flutter build apk --debug)
+      # Optional: a fixed signing key lets each new APK install over the old one.
+      - name: Set up release signing key
+        if: env.HAS_RELEASE_KEY == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+          {
+            echo "storeFile=release.keystore"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=satmaster"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > android/key.properties
+
+      # The build number grows with every run, so a newer APK can update an older one.
+      - name: Build release APK
+        run: |
+          flutter build apk --release --build-number=${{ github.run_number }} \
+            || (echo "Retrying after a network error..." && sleep 60 && flutter build apk --release --build-number=${{ github.run_number }})
+          cp build/app/outputs/flutter-apk/app-release.apk sat-master-editor.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: sat-master-editor-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: sat-master-editor-apk
+          path: sat-master-editor.apk
           if-no-files-found: error
+
+      # Every push to the main branch becomes a release; the newest one is always at
+      # https://github.com/<owner>/<repo>/releases/latest/download/sat-master-editor.apk
+      - name: Publish on the Releases page
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          TAG="build-${{ github.run_number }}"
+          {
+            echo "### تحميل"
+            echo "نزّل **sat-master-editor.apk** من تحت وافتحه على الموبايل."
+            echo
+            echo "### الجديد"
+            echo "$COMMIT_MESSAGE"
+          } > notes.md
+          gh release create "$TAG" sat-master-editor.apk \
+            --target "${{ github.sha }}" \
+            --title "سات ماستر $VERSION (بناء ${{ github.run_number }})" \
+            --notes-file notes.md \
+            --latest

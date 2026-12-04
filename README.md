@@ -2,6 +2,12 @@
 
 تطبيق Flutter (أندرويد / iOS) بالعربي لتعديل ملفات قنوات الرسيفرات وتصديرها بنفس صيغتها الأصلية.
 
+## التحميل
+آخر نسخة على طول (افتح اللينك من الموبايل):
+**https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest/download/sat-master-editor.apk**
+
+كل النسخ: [صفحة Releases](https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases). كل تعديل بيتدمج في الفرع الرئيسي بيعمل نسخة جديدة لوحده.
+
 ## المميزات
 - **فتح الملفات:** GX `.sdx`، Sunplus `db15S .bin`، Gold Menu `SIPDB .bin`، Chmax `.chl`.
 - **ترتيب وتعديل:** سحب وإفلات (حتى وإنت مصفّي على قمر)، نقل لرقم معيّن، تغيير الاسم، حذف مع إمكانية التراجع، وفصل التلفزيون عن الراديو وتصفية حسب القمر.
@@ -27,7 +33,8 @@
 **إضافة قناة للقاموس:** ضيف سطر في `channel_names_ar.json` فيه الأسماء الإنجليزي (`en`) والأسماء العربي من الأقصر للأطول (`ar`)، وزوّد رقم `version`.
 
 ## البناء
-- كل رفع على GitHub بيعمل فحص واختبارات وملف APK (تبويب **Actions** ← **Build APK** ← **Artifacts**).
+- كل رفع على GitHub بيعمل فحص واختبارات وملف APK (تبويب **Actions** ← **Build APK** ← **Artifacts**)، وأي رفع على الفرع الرئيسي بينزل كمان على صفحة **Releases**.
+- **مفتاح توقيع ثابت (اختياري):** لو ضفت الـ secrets `ANDROID_KEYSTORE_BASE64` و `ANDROID_KEYSTORE_PASSWORD` (الاسم المستعار `satmaster`) في إعدادات الريبو، كل نسخة جديدة هتتثبّت فوق القديمة من غير ما تمسحها.
 - محلياً:
 ```bash
 flutter pub get
