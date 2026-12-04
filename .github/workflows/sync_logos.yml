@@ -1,0 +1,34 @@
+name: Weekly Channel Logos Sync
+
+# Rebuilds assets/data/channel_logos.json from the public iptv-org database.
+# The app downloads the file from raw.githubusercontent.com like the other data files.
+
+on:
+  schedule:
+    - cron: '17 4 * * 1' # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-logos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build logo index
+        run: python3 tool/build_logo_index.py
+      - name: Commit updated logos
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add assets/data/channel_logos.json
+          if git diff --staged -U0 | grep -E '^[+-][^+-]' | grep -vq '"updated_at"'; then
+            git commit -m "chore: weekly channel logos update"
+            git push
+          else
+            echo "No logo changes."
+          fi

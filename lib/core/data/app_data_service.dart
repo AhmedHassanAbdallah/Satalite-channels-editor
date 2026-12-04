@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../arabize/arabizer.dart';
 import '../cleaner/channel_cleaner.dart';
+import '../logos/channel_logos.dart';
 import '../settings/app_settings.dart';
 import '../sync/cloud_frequency_sync.dart';
 
@@ -38,7 +39,8 @@ class AppDataService {
   static const String namesFile = 'channel_names_ar.json';
   static const String filtersFile = 'channel_filters.json';
   static const String nilesatFile = 'nilesat_latest.json';
-  static const List<String> files = [namesFile, filtersFile, nilesatFile];
+  static const String logosFile = 'channel_logos.json';
+  static const List<String> files = [namesFile, filtersFile, nilesatFile, logosFile];
 
   static Future<File> _cacheFile(String name) async {
     final dir = await getApplicationSupportDirectory();
@@ -70,6 +72,9 @@ class AppDataService {
       ChannelNameDictionary.fromJson(await loadJson(namesFile));
 
   static Future<ChannelCleaner> loadCleaner() async => ChannelCleaner.fromJson(await loadJson(filtersFile));
+
+  static Future<ChannelLogos> loadLogos({ChannelNameDictionary? dictionary}) async =>
+      ChannelLogos.fromJson(await loadJson(logosFile), dictionary: dictionary);
 
   static Future<NilesatFeed> loadNilesatFeed() async => NilesatFeed.fromJson(await loadJson(nilesatFile));
 

@@ -103,7 +103,7 @@ void main() {
       final db = parser.parse(file, fileName: 'x.bin');
       expect(assignFavoritesByCategory(db.tvChannels), 2);
       final out = parser.export(db);
-      final ch0 = 24 + 36 + 72;
+      const ch0 = 24 + 36 + 72;
       expect(out[ch0 + 52], 1); // news
       expect(out[ch0 + 92 + 52], 16); // kids
       var diff = 0;
