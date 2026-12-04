@@ -132,7 +132,7 @@ class _MoreScreenState extends State<MoreScreen> {
             (Icons.backup_rounded, 'خلّي معاك نسخة من الملف الأصلي اللي سحبته من الرسيفر.'),
             (Icons.badge_rounded, 'رجّع الملف لاسمه الأصلي بالظبط قبل ما تحمّله، رسيفرات كتير مش بتقبل غيره.'),
             (Icons.usb_rounded, 'استخدم نفس الفلاشة ونفس الفولدر اللي الرسيفر طلّع فيه الملف.'),
-            (Icons.science_rounded, 'ملفات الشاشات (إل جي وسامسونج) دعمها تجريبي، جرّب على حاجة بسيطة الأول.'),
+            (Icons.tv_rounded, 'ملفات الشاشات (إل جي وسامسونج): جرّب الملف المتعدّل وخلّي معاك الأصلي.'),
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 10),

@@ -52,7 +52,7 @@ All parsers in `lib/plugins/` were reverse-engineered and verified against 95 re
 6. **HiSilicon `channel_list.xml`** (`lib/plugins/hisilicon/hisilicon_xml_parser.dart`)
    - Line-based: `<sat>` lines inside `<satellite>`, channel lines inside `dvbs_video_list` / `dvbs_radio_list`. Unchanged lines are written back as they were; renames change only the `name` attribute.
 
-7. **LG `.TLL` / Samsung `.zip`** (`lib/plugins/tv/`) — **experimental** (no sample files yet; the UI shows a warning, `experimentalFormats` in `lib/ui/file_opener.dart`).
+7. **LG `.TLL` / Samsung `.zip`** (`lib/plugins/tv/`) — verified on 16 LG and 23 Samsung real files (`ready_files/شاشات LG`, `ready_files/شاشات سامسونج`: all open and export byte-identically). `experimentalFormats` (`lib/ui/file_opener.dart`) is empty now; a format added there shows a warning in the editor.
    - LG: XML `ITEM` blocks (`prNum`, `0x4000` = radio; `vchName` or `hexVchName` byte-swapped) or JSON `<legacybroadcast>` (`majorNumber`, `channelName`, `chNameBase64` padded to 32 bytes).
    - Samsung: zip entry `dvbs` (SQLite): `SRV` (srvType 2/10 = radio, byte-swapped UTF-16 names), `CHNL` (kHz, pol 1 = H); deletes also clean `SRV_DVB`, `SRV_FAV`, `SRV_EXT_APP`, `SRV_GENRE`.
 

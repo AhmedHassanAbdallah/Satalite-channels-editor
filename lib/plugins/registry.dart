@@ -55,8 +55,8 @@ const List<ReceiverFamily> receiverFamilies = [
   ReceiverFamily('CHMax', 'Qmax وساليك وأجهزة GX الحديثة', '.chl'),
   ReceiverFamily('هاي سليكون HiSilicon', 'channel_list.xml', '.xml'),
   ReceiverFamily('توين Twin', 'أجهزة توين أندرويد', '.db'),
-  ReceiverFamily('شاشات LG', 'GlobalClone00001.TLL', '.TLL', experimental: true),
-  ReceiverFamily('شاشات Samsung', 'Channel_list_T….zip', '.zip', experimental: true),
+  ReceiverFamily('شاشات LG', 'GlobalClone00001.TLL', '.TLL'),
+  ReceiverFamily('شاشات Samsung', 'Channel_list_T….zip', '.zip'),
 ];
 
 /// Result of checking a file's content (never its name alone).

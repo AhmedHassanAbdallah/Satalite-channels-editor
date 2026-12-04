@@ -174,7 +174,7 @@ class LgTllParser implements ReceiverFormatPlugin {
     meta['order'] = [...tv, ...radio].map((c) => c.originalIndex).toList();
     return ReceiverDatabase(
       formatId: formatId,
-      formatLabel: 'LG TV (تجريبي)',
+      formatLabel: 'LG TV (.TLL)',
       sourceFileName: fileName,
       rawFileHeader: Uint8List(0),
       satellites: [],

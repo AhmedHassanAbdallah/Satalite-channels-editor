@@ -128,7 +128,7 @@ class SamsungZipParser implements ReceiverFormatPlugin {
     if (tv.isEmpty && radio.isEmpty) throw const FormatException('ملف سامسونج من غير قنوات.');
     return ReceiverDatabase(
       formatId: formatId,
-      formatLabel: 'Samsung TV (تجريبي)',
+      formatLabel: 'Samsung TV (.zip)',
       sourceFileName: fileName,
       rawFileHeader: Uint8List(0),
       satellites: [],

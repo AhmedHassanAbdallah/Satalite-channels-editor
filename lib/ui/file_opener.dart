@@ -18,8 +18,9 @@ final ValueNotifier<int> libraryRevision = ValueNotifier(0);
 
 void notifyLibraryChanged() => libraryRevision.value++;
 
-/// Formats whose layout was not checked on real files yet.
-const Set<String> experimentalFormats = {'lg_tll', 'samsung_zip'};
+/// Formats whose layout was not checked on real files yet (the editor shows a
+/// warning). Empty since the LG and Samsung files were verified.
+const Set<String> experimentalFormats = {};
 
 /// Lets the user pick a file; returns its name and bytes.
 Future<(String, Uint8List)?> pickChannelFile(BuildContext context) async {
