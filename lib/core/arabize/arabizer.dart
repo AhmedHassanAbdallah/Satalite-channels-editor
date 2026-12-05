@@ -187,6 +187,12 @@ class Arabizer {
     var unchanged = 0;
     final channels = includeRadio ? db.allChannels : db.tvChannels;
 
+    String? learnedFor(String name) {
+      if (learnedNames.isEmpty) return null;
+      final v = learnedNames[learnedKey(name)];
+      return v != null && v.length <= maxLength ? v : null;
+    }
+
     for (final ch in channels) {
       final sat = db.satelliteOfChannel(ch);
       if (satelliteIds != null && !satelliteIds.contains(sat?.id ?? unknownSatelliteId)) {
@@ -194,8 +200,8 @@ class Arabizer {
       }
       String? newName;
       var source = ArabizeSource.dictionary;
-      final learned = learnedNames.isEmpty ? null : learnedNames[ChannelNameDictionary.latinKey(ch.name)];
-      if (learned != null && learned.length <= maxLength) {
+      final learned = learnedFor(ch.name);
+      if (learned != null) {
         newName = learned;
         source = ArabizeSource.learned;
       }
@@ -212,6 +218,21 @@ class Arabizer {
       if (newName == null) {
         if (!containsArabic(ch.name)) notFound.add(ch);
         continue;
+      }
+      if (source != ArabizeSource.learned) {
+        // The user renamed this Arabic name before: their name wins.
+        final mine = learnedFor(newName);
+        if (mine != null) {
+          newName = mine;
+          source = ArabizeSource.learned;
+        }
+      }
+      // Same letters, only tatweel or diacritics differ: keep the user's style.
+      if (source != ArabizeSource.learned &&
+          newName != ch.name &&
+          containsArabic(ch.name) &&
+          ChannelNameDictionary.arabicKey(newName) == ChannelNameDictionary.arabicKey(ch.name)) {
+        newName = ch.name;
       }
       if (newName == ch.name) {
         unchanged++;
@@ -232,10 +253,29 @@ class Arabizer {
     );
   }
 
+  /// Key of [name] in the learned names: [ChannelNameDictionary.latinKey]
+  /// for Latin names, `ar:` + [ChannelNameDictionary.arabicKey] for Arabic
+  /// ones (so a dictionary name the user corrected is found again).
+  static String learnedKey(String name) =>
+      containsArabic(name) ? 'ar:${ChannelNameDictionary.arabicKey(name)}' : ChannelNameDictionary.latinKey(name);
+
   /// Arabic name for [name] that fits [maxLength] characters, or null when the
   /// dictionary does not know the channel. Already-Arabic names are matched
   /// too, so they can be swapped for a longer/shorter variant.
   String? arabicNameFor(String name, int maxLength) {
+    final c = _dictionaryVariants(name);
+    return c == null ? null : _pick(c.$1, c.$2, maxLength);
+  }
+
+  /// Every name the dictionary could give [name] (each variant with the
+  /// quality tag of [name], if any), whatever the length limit.
+  List<String> dictionaryNamesFor(String name) {
+    final c = _dictionaryVariants(name);
+    if (c == null) return const [];
+    return {for (final v in c.$1) c.$2.isEmpty ? v : '$v ${c.$2}'}.toList();
+  }
+
+  (List<String>, String)? _dictionaryVariants(String name) {
     final parsed = _splitQuality(name);
     final core = parsed.$1;
     final quality = parsed.$2;
@@ -243,7 +283,7 @@ class Arabizer {
 
     if (containsArabic(core)) {
       final e = dictionary.byArabic(ChannelNameDictionary.arabicKey(core));
-      return e == null ? null : _pick(e.arabic, quality, maxLength);
+      return e == null ? null : (e.arabic, quality);
     }
 
     final key = ChannelNameDictionary.latinKey(core);
@@ -252,7 +292,7 @@ class Arabizer {
     if (entry == null && key.endsWith('tv') && key.length > 4) {
       entry = dictionary.byLatin(key.substring(0, key.length - 2));
     }
-    if (entry != null) return _pick(entry.arabic, quality, maxLength);
+    if (entry != null) return (entry.arabic, quality);
 
     // "SSC 3", "beIN Sports 2": base name + number.
     final m = RegExp(r'^(.*?[A-Za-z].*?)[\s\-_]*(\d{1,2})$').firstMatch(core.trim());
@@ -260,8 +300,7 @@ class Arabizer {
       final base = dictionary.byLatin(ChannelNameDictionary.latinKey(m.group(1)!));
       final endsInDigit = RegExp(r'\d$');
       if (base != null && !base.arabic.any(endsInDigit.hasMatch)) {
-        final numbered = [for (final a in base.arabic) '$a ${m.group(2)}'];
-        return _pick(numbered, quality, maxLength);
+        return ([for (final a in base.arabic) '$a ${m.group(2)}'], quality);
       }
     }
     return null;
