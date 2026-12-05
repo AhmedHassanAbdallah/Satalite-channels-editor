@@ -5,15 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/core/satellites/satellite_groups.dart';
-import 'package:sat_master_editor/core/sync/kingofsat.dart';
-import 'package:sat_master_editor/core/sync/missing_channels.dart';
-import 'package:sat_master_editor/core/tools/export_check.dart';
-import 'package:sat_master_editor/plugins/chmax/chmax_chl_parser.dart';
-import 'package:sat_master_editor/plugins/registry.dart';
-import 'package:sat_master_editor/plugins/sunplus/sunplus_db15s_parser.dart';
-import 'package:sat_master_editor/ui/kingofsat_screen.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/core/satellites/satellite_groups.dart';
+import 'package:arzoqi_sat/core/sync/kingofsat.dart';
+import 'package:arzoqi_sat/core/sync/missing_channels.dart';
+import 'package:arzoqi_sat/core/tools/export_check.dart';
+import 'package:arzoqi_sat/plugins/chmax/chmax_chl_parser.dart';
+import 'package:arzoqi_sat/plugins/registry.dart';
+import 'package:arzoqi_sat/plugins/sunplus/sunplus_db15s_parser.dart';
+import 'package:arzoqi_sat/ui/kingofsat_screen.dart';
 
 /// Shaped like en.kingofsat.net/pos-7W (one transponder header, stream
 /// summary and channel table per frequency).

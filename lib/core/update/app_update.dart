@@ -16,9 +16,16 @@ class AppUpdate {
 
   /// Always the newest APK.
   static const String apkUrl =
-      'https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest/download/sat-master-editor.apk';
+      'https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest/download/arzoqi-sat.apk';
 
   static const String releasesUrl = 'https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases';
+
+  /// The Google Play build (`--dart-define=STORE=play`): Play updates the
+  /// app itself (its policy forbids updating from elsewhere), so the update
+  /// tile opens the store page instead of the GitHub APK.
+  static const bool fromPlayStore = String.fromEnvironment('STORE') == 'play';
+
+  static const String playStoreUrl = 'https://play.google.com/store/apps/details?id=com.arzoqi.sat';
 
   /// The newest published build, or throws when the server cannot be reached.
   static Future<ReleaseInfo> latest({http.Client? client}) async {

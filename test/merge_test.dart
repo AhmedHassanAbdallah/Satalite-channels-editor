@@ -2,10 +2,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/merge/channel_merger.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/core/tools/export_check.dart';
-import 'package:sat_master_editor/plugins/registry.dart';
+import 'package:arzoqi_sat/core/merge/channel_merger.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/core/tools/export_check.dart';
+import 'package:arzoqi_sat/plugins/registry.dart';
 
 (ReceiverFormatPlugin, ReceiverDatabase) _open(String path) {
   final bytes = Uint8List.fromList(File(path).readAsBytesSync());

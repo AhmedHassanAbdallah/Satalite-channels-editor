@@ -43,37 +43,61 @@ jobs:
       - name: Test
         run: flutter test
 
-      # Optional: a fixed signing key lets each new APK install over the old one.
+      # The fixed upload key (secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD,
+      # alias "arzoqi" unless ANDROID_KEY_ALIAS says otherwise): every APK then installs
+      # over the previous one, and the Google Play bundle is signed for upload.
       - name: Set up release signing key
         if: env.HAS_RELEASE_KEY == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'arzoqi' }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
           {
             echo "storeFile=release.keystore"
             echo "storePassword=$KEYSTORE_PASSWORD"
-            echo "keyAlias=satmaster"
+            echo "keyAlias=$KEY_ALIAS"
             echo "keyPassword=$KEYSTORE_PASSWORD"
           } > android/key.properties
+
+      - name: No signing key
+        if: env.HAS_RELEASE_KEY != 'true'
+        run: echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with a throw-away debug key, so it cannot update an installed copy, and no Google Play bundle is built."
 
       # The build number grows with every run, so a newer APK can update an older one.
       - name: Build release APK
         run: |
-          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} \
-            || (echo "Retrying after a network error..." && sleep 60 && flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }})
-          cp build/app/outputs/flutter-apk/app-release.apk sat-master-editor.apk
+          ARGS="--release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }}"
+          flutter build apk $ARGS || (echo "Retrying after a network error..." && sleep 60 && flutter build apk $ARGS)
+          cp build/app/outputs/flutter-apk/app-release.apk arzoqi-sat.apk
+
+      # Google Play: an app bundle with STORE=play (updates come from Play, not GitHub).
+      - name: Build Google Play bundle
+        if: env.HAS_RELEASE_KEY == 'true'
+        run: |
+          ARGS="--release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=STORE=play"
+          flutter build appbundle $ARGS || (sleep 60 && flutter build appbundle $ARGS)
+          cp build/app/outputs/bundle/release/app-release.aab arzoqi-sat-play.aab
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: sat-master-editor-apk
-          path: sat-master-editor.apk
+          name: arzoqi-sat-apk
+          path: arzoqi-sat.apk
+          if-no-files-found: error
+
+      - name: Upload Google Play bundle
+        if: env.HAS_RELEASE_KEY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: arzoqi-sat-play-aab
+          path: arzoqi-sat-play.aab
           if-no-files-found: error
 
       # Every push to the main branch becomes a release; the newest one is always at
-      # https://github.com/<owner>/<repo>/releases/latest/download/sat-master-editor.apk
+      # https://github.com/<owner>/<repo>/releases/latest/download/arzoqi-sat.apk
+      # (also attached as sat-master-editor.apk, the name the old app looks for).
       - name: Publish on the Releases page
         if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
         env:
@@ -82,14 +106,18 @@ jobs:
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           TAG="build-${{ github.run_number }}"
+          cp arzoqi-sat.apk sat-master-editor.apk
+          FILES="arzoqi-sat.apk sat-master-editor.apk"
+          if [ -f arzoqi-sat-play.aab ]; then FILES="$FILES arzoqi-sat-play.aab"; fi
           {
             echo "### تحميل"
-            echo "نزّل **sat-master-editor.apk** من تحت وافتحه على الموبايل."
+            echo "نزّل **arzoqi-sat.apk** من تحت وافتحه على الموبايل."
+            if [ -f arzoqi-sat-play.aab ]; then echo "ملف جوجل بلاي: **arzoqi-sat-play.aab** (بيترفع على Play Console)."; fi
             echo
             echo "### الجديد"
             echo "$COMMIT_MESSAGE"
           } > notes.md
-          gh release create "$TAG" sat-master-editor.apk \
+          gh release create "$TAG" $FILES \
             --target "${{ github.sha }}" \
             --title "أرزقي سات $VERSION (بناء ${{ github.run_number }})" \
             --notes-file notes.md \

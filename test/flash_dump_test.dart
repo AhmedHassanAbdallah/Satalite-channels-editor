@@ -2,8 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/plugins/registry.dart';
-import 'package:sat_master_editor/plugins/sunplus/sunplus_flash_dump.dart';
+import 'package:arzoqi_sat/plugins/registry.dart';
+import 'package:arzoqi_sat/plugins/sunplus/sunplus_flash_dump.dart';
 
 /// Builds a flash read the way the receiver stores its channels (store
 /// block, gzip tables, order lists, channels in shuffled slots) from a real

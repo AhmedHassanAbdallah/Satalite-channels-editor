@@ -2,9 +2,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/tools/export_check.dart';
-import 'package:sat_master_editor/core/tools/list_tools.dart';
-import 'package:sat_master_editor/plugins/registry.dart';
+import 'package:arzoqi_sat/core/tools/export_check.dart';
+import 'package:arzoqi_sat/core/tools/list_tools.dart';
+import 'package:arzoqi_sat/plugins/registry.dart';
 
 /// Every channel list in ready_files/ (real receiver files) must open and,
 /// unchanged, export the very same bytes. Pictures, the flash backup and the

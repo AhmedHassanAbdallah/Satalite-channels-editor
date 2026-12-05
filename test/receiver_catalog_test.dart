@@ -8,9 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/library/daily_check.dart';
-import 'package:sat_master_editor/core/library/receiver_catalog.dart';
-import 'package:sat_master_editor/ui/receivers_view.dart';
+import 'package:arzoqi_sat/core/library/daily_check.dart';
+import 'package:arzoqi_sat/core/library/receiver_catalog.dart';
+import 'package:arzoqi_sat/ui/receivers_view.dart';
 
 final _json = jsonEncode({
   'version': 1,

@@ -2,10 +2,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/plugins/gx/gx_sdx_parser.dart';
-import 'package:sat_master_editor/plugins/sunplus/sunplus_db15s_parser.dart';
-import 'package:sat_master_editor/plugins/sunplus/sunplus_sipdb_parser.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/plugins/gx/gx_sdx_parser.dart';
+import 'package:arzoqi_sat/plugins/sunplus/sunplus_db15s_parser.dart';
+import 'package:arzoqi_sat/plugins/sunplus/sunplus_sipdb_parser.dart';
 
 /// A channel of the synthetic GX file.
 class _Ch {

@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/arabize/arabizer.dart';
-import 'package:sat_master_editor/core/cleaner/channel_cleaner.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/core/tools/learned_names.dart';
-import 'package:sat_master_editor/core/tools/list_tools.dart';
-import 'package:sat_master_editor/core/tools/monthly_update.dart';
+import 'package:arzoqi_sat/core/arabize/arabizer.dart';
+import 'package:arzoqi_sat/core/cleaner/channel_cleaner.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/core/tools/learned_names.dart';
+import 'package:arzoqi_sat/core/tools/list_tools.dart';
+import 'package:arzoqi_sat/core/tools/monthly_update.dart';
 
 Channel _ch(String name, {int sid = 0, int tp = 0, bool? scr, int? fav}) => Channel(
       originalIndex: 0,

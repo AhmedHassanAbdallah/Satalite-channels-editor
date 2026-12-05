@@ -44,4 +44,8 @@ for s, suffix in ((1, ''), (2, '@2x'), (3, '@3x')):
     save(rounded, f'{ios}/LaunchImage.imageset/LaunchImage{suffix}.png', 160 * s)
 
 save(rounded, 'assets/brand/logo.png', 512)
+
+# Google Play: 512 px icon (Play rounds it) and the 1024 x 500 feature graphic.
+save(square, 'store/play/icon-512.png', 512)
+Image.open(os.path.join(src, 'feature.png')).convert('RGB').save(os.path.join(root, 'store/play/feature-graphic.png'), optimize=True)
 save(mark, 'assets/brand/mark.png', 512)
