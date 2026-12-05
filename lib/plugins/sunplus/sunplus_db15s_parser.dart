@@ -79,7 +79,8 @@ class Db15Layout {
 /// docs/formats/sunplus-db15.md). Only the record sizes seen in those files
 /// are accepted first, and the content must confirm the layout (≥ 97 % of
 /// transponders and channels plausible).
-class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, ChannelMergingFormat {
+class SunplusDb15sParser
+    implements ReceiverFormatPlugin, FavoriteGroupsFormat, ChannelMergingFormat, ChannelCreatingFormat {
   static const int _headerSize = 24;
   static const double _minScore = 0.97;
 
@@ -461,6 +462,167 @@ class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, 
     );
   }
 
+  // Channel body fields beyond the ones parse() reads, matched against
+  // KingOfSat on the ready files (every layout, ~490 channels each): TSID
+  // +4, original network id +6, video stream type +16 (0x02 MPEG-2, 0x1B
+  // H.264), audio PID +20 and its stream type +24 (0x03/0x04 MPEG, 0x0F AAC,
+  // 0x81 AC3), second audio PID +28 and type +32 (0 = none).
+  static const _bodyVariable = {
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    12,
+    13,
+    16,
+    20,
+    21,
+    24,
+    28,
+    29,
+    32,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41
+  };
+
+  static int _videoType(VideoCodec? v) => switch (v) {
+        VideoCodec.h264 => 0x1B,
+        VideoCodec.hevc => 0x24,
+        _ => 0x02,
+      };
+
+  static int _audioType(AudioCodec c) => switch (c) {
+        AudioCodec.aac => 0x0F,
+        AudioCodec.ac3 => 0x81,
+        AudioCodec.eac3 => 0x87,
+        AudioCodec.mpeg => 0x03,
+      };
+
+  /// A copy of the file's most typical channel of the same kind (same
+  /// encryption and number of audio tracks when there is one), with the
+  /// transponder, SID, stream ids, PIDs and stream types written at the
+  /// verified offsets, favourites cleared and the old name removed (export
+  /// writes the new one). Every other byte stays as the receiver wrote it.
+  @override
+  Channel? createChannel(ReceiverDatabase db, NewChannelSpec spec, Transponder tp) {
+    final l = db.formatMeta['layout'] as Db15Layout;
+    final tpIndex = db.transponders.indexOf(tp);
+    if (tpIndex < 0 || !l.known) return null;
+    final template = _creationTemplate(db, l, spec, tpIndex);
+    if (template == null) return null;
+    final tl = recordLayout(template, l);
+    final b = tl.chBody;
+    final rec = Uint8List.fromList(template.rawRecord);
+    final bd = ByteData.sublistView(rec);
+    void put(int off, int v) => bd.setUint16(b + off, v & 0xFFFF, Endian.little);
+
+    final ids = _streamIds(db, l, tpIndex) ?? (spec.tsid ?? 0, spec.networkId ?? 0);
+    put(0, tpIndex);
+    put(2, spec.sid);
+    put(4, ids.$1);
+    put(6, ids.$2);
+    rec[b + 8] = 0;
+    rec[b + 9] = (rec[b + 9] & ~0x10) | (spec.scrambled ? 0x10 : 0);
+    final audio = spec.audio;
+    if (!spec.isRadio) {
+      put(12, spec.vpid ?? 0x1FFF);
+      rec[b + 16] = spec.vpid == null ? 0 : _videoType(spec.video);
+    }
+    put(20, audio.isEmpty ? 0x1FFF : audio[0].pid);
+    rec[b + 24] = audio.isEmpty ? 0 : _audioType(audio[0].codec);
+    if (audio.length > 1) {
+      put(28, audio[1].pid);
+      rec[b + 32] = _audioType(audio[1].codec);
+    } else if (rec[b + 32] != 0) {
+      put(28, 0);
+      rec[b + 32] = 0;
+    }
+    final pcr = spec.pcrPid ?? spec.vpid ?? (audio.isEmpty ? 0x1FFF : audio[0].pid);
+    put(36, pcr);
+    put(38, spec.pmtPid ?? 0);
+    final oldName = DvbText.fieldBytes(rec, tl.chNameOff, tl.chNameLen);
+    rec.fillRange(tl.chNameOff, tl.chNameOff + oldName.length, 0);
+
+    return Channel(
+      originalIndex: -1,
+      name: spec.name,
+      tpId: tpIndex,
+      sid: spec.sid,
+      vpid: _u16(rec, b + 12),
+      pcrPid: pcr,
+      pmtPid: spec.pmtPid ?? 0,
+      isRadio: spec.isRadio,
+      rawRecord: rec,
+      originalNamePrefix: 0,
+      favoriteMask: 0,
+      scrambled: spec.scrambled,
+    );
+  }
+
+  /// TSID and network id most channels of the file on [tpIndex] carry.
+  (int, int)? _streamIds(ReceiverDatabase db, Db15Layout l, int tpIndex) {
+    final votes = <(int, int), int>{};
+    for (final c in db.allChannels) {
+      if (c.tpId != tpIndex) continue;
+      final b = recordLayout(c, l).chBody;
+      final key = (_u16(c.rawRecord, b + 4), _u16(c.rawRecord, b + 6));
+      votes[key] = (votes[key] ?? 0) + 1;
+    }
+    if (votes.isEmpty) return null;
+    return (votes.entries.toList()..sort((x, y) => y.value - x.value)).first.key;
+  }
+
+  /// The channel whose fixed bytes (everything but the name and the fields
+  /// [createChannel] writes) are the most common among channels of the
+  /// same kind. Preferred, in order: the same encryption, the same number
+  /// of audio tracks, the same transponder, else the same satellite (some
+  /// bytes, like the record's first flag byte 0x01/0x11, differ between
+  /// working channels of one list).
+  Channel? _creationTemplate(ReceiverDatabase db, Db15Layout l, NewChannelSpec spec, int tpIndex) {
+    var pool = (spec.isRadio ? db.radioChannels : db.tvChannels).where((c) => c.originalIndex >= 0).toList();
+    if (pool.isEmpty) return null;
+    bool twoAudio(Channel c) => c.rawRecord[recordLayout(c, l).chBody + 32] != 0;
+    List<Channel> prefer(List<Channel> all, bool Function(Channel) test) {
+      final some = all.where(test).toList();
+      return some.isEmpty ? all : some;
+    }
+
+    final satId = db.transponders[tpIndex].satId;
+    pool = prefer(pool, (c) => (c.rawRecord[recordLayout(c, l).chBody + 9] & 0x10 != 0) == spec.scrambled);
+    pool = prefer(pool, (c) => twoAudio(c) == spec.audio.length > 1);
+    final onTp = pool.where((c) => c.tpId == tpIndex && c.sid != spec.sid).toList();
+    if (onTp.isNotEmpty) {
+      pool = onTp;
+    } else {
+      pool = prefer(pool, (c) => c.tpId < db.transponders.length && db.transponders[c.tpId].satId == satId);
+    }
+    final groups = <String, List<Channel>>{};
+    for (final c in pool) {
+      final rl = recordLayout(c, l);
+      final r = c.rawRecord;
+      final number = rl.combo ? {rl.chKindOff + 1, rl.chKindOff + 2} : const <int>{};
+      final sig = StringBuffer('${r.length}:');
+      for (var i = 0; i < r.length; i++) {
+        if (i >= rl.chNameOff && i < rl.chNameOff + rl.chNameLen) continue;
+        if (number.contains(i) || _bodyVariable.contains(i - rl.chBody)) continue;
+        sig.write(i - rl.chBody == 10 ? r[i] & ~0x20 : r[i]);
+        sig.write(',');
+      }
+      groups.putIfAbsent(sig.toString(), () => []).add(c);
+    }
+    return (groups.values.toList()..sort((x, y) => y.length - x.length)).first.first;
+  }
+
   /// Favourite groups byte (body + 8), written only when it changed.
   Uint8List _patchFavorites(Uint8List rec, Channel ch, Db15Layout l) {
     final mask = ch.favoriteMask;
@@ -473,9 +635,11 @@ class SunplusDb15sParser implements ReceiverFormatPlugin, FavoriteGroupsFormat, 
   String _satName(Uint8List raw) => DvbText.decode(DvbText.fieldBytes(raw, _satNameStart, _satNameField)).trim();
 
   /// Orbital position: u16 tenths of a degree at S-12, West when byte 0 has
-  /// bit 0x10. Read only, used for grouping. Null for non-satellite entries.
+  /// bit 0x10. Read only, used for grouping. Null for non-satellite entries
+  /// and for 32-byte records, which lack that first byte (NET-1TN builds:
+  /// the West flag is not known there).
   double? _orbitalPosition(Uint8List raw) {
-    if (raw.length < 16) return null;
+    if (raw.length < 36) return null;
     final tenths = _u16(raw, raw.length - 12);
     if (tenths == 0 || tenths > 1800) return null;
     return (raw[0] & 0x10) != 0 ? -tenths / 10 : tenths / 10;

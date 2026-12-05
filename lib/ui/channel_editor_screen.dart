@@ -20,6 +20,7 @@ import '../core/satellites/satellite_groups.dart';
 import '../core/settings/app_settings.dart';
 import '../core/storage/master_list_repository.dart';
 import '../core/sync/cloud_frequency_sync.dart';
+import '../core/sync/missing_channels.dart';
 import '../core/tools/export_check.dart';
 import '../core/tools/learned_names.dart';
 import '../core/tools/list_tools.dart';
@@ -30,6 +31,7 @@ import 'channel_avatar.dart';
 import 'cleaner_screen.dart';
 import 'editor_tools.dart';
 import 'file_opener.dart';
+import 'kingofsat_screen.dart';
 import 'master_list_screen.dart';
 import 'online_data_screen.dart';
 import 'receiver_preview_screen.dart';
@@ -386,6 +388,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         return _mergeFile();
       case EditorTool.monthly:
         return _monthly();
+      case EditorTool.kingOfSat:
+        return _openKingOfSat();
     }
   }
 
@@ -648,6 +652,62 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
       ),
     );
+  }
+
+  /// Channels KingOfSat lists that the file lacks: added with their
+  /// transponders (formats that take new channels), or only the
+  /// transponders (the receiver's scan finds the channels).
+  Future<void> _openKingOfSat() async {
+    final pick = await Navigator.of(context).push<KingOfSatPick>(MaterialPageRoute(
+      builder: (_) => KingOfSatScreen(db: _db, plugin: _plugin, grouping: _grouping),
+    ));
+    if (pick == null || !mounted) return;
+    ChannelNameDictionary? dict;
+    if (pick.arabic) {
+      try {
+        dict = await AppDataService.loadDictionary();
+      } catch (_) {
+        dict = null;
+      }
+      await LearnedNames.instance.ensureLoaded();
+    }
+    if (!mounted) return;
+    final Object plugin = _plugin;
+    final limit = _nameLimit;
+    final arabizer = dict == null ? null : Arabizer(dict);
+    MissingChannelsReport? report;
+    _withUndo(() {
+      if (plugin is ChannelCreatingFormat) {
+        final r = MissingChannels.add(
+          plugin,
+          _db,
+          pick.channels,
+          pick.satellites,
+          maxNameChars: limit,
+          nameFor: arabizer == null
+              ? null
+              : (c) {
+                  final plain = MissingChannels.plainName(c.name);
+                  return arabizer.knownArabicName(plain, limit, learnedNames: LearnedNames.instance.map) ?? plain;
+                },
+        );
+        report = r;
+        _rebuildGrouping();
+        if (r.added == 0 && r.newTransponders == 0) return null;
+        return 'اتضاف ${r.added} قناة من KingOfSat${r.newTransponders > 0 ? ' و${r.newTransponders} تردد' : ''} في آخر القايمة'
+            '${r.skipped > 0 ? ' • ${r.skipped} ماتضافتش (مفيش قناة من نوعها ننسخ منها)' : ''}';
+      }
+      if (plugin is TransponderAddingFormat) {
+        final n = MissingChannels.addTransponders(plugin, _db, pick.channels, pick.satellites);
+        _rebuildGrouping();
+        return n == 0 ? null : 'اتضاف $n تردد. صدّر الملف واعمل بحث على الترددات دي في الرسيفر.';
+      }
+      return null;
+    });
+    final r = report;
+    if (r != null && r.added == 0 && r.skipped > 0 && mounted) {
+      _snack('القنوات ماتضافتش: الملف مافيهوش قناة من نوعها (تلفزيون/راديو) ننسخ منها.');
+    }
   }
 
   Future<void> _matchFile() async {

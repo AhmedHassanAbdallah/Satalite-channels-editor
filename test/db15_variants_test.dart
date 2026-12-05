@@ -82,7 +82,9 @@ void main() {
     final db = parser.parse(file, fileName: 'c.bin');
     expect(db.formatMeta['layout'].toString(), 'Combo 32+4/36/112');
     expect(db.satellites.single.name, 'Nilesat');
-    expect(db.satellites.single.orbitalPosition, -7.0);
+    // 32-byte satellites have no verified East/West flag (real Combo files
+    // carry 0x11 in byte 0 for any satellite), so the position stays unknown.
+    expect(db.satellites.single.orbitalPosition, isNull);
     expect(db.transponders.map((t) => t.frequencyMhz), [11747, 12034]);
     expect(db.tvChannels.map((c) => c.sid), [11, 12]);
     expect(parser.export(db), file);

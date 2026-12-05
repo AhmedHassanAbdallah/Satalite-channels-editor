@@ -226,3 +226,63 @@ abstract class ChannelMergingFormat implements TransponderAddingFormat {
   /// transponder of [target]). Every other byte of the record is kept.
   Channel adoptChannel(ReceiverDatabase target, ReceiverDatabase source, Channel ch, Transponder tp);
 }
+
+enum VideoCodec { mpeg2, h264, hevc }
+
+enum AudioCodec { mpeg, aac, ac3, eac3 }
+
+class NewAudioTrack {
+  final int pid;
+  final AudioCodec codec;
+
+  /// ISO 639-2 code ("ara"), null when not known.
+  final String? language;
+
+  const NewAudioTrack(this.pid, {this.codec = AudioCodec.mpeg, this.language});
+}
+
+/// A channel known from outside the file (e.g. KingOfSat), to be created.
+class NewChannelSpec {
+  final String name;
+  final bool isRadio;
+  final int sid;
+
+  /// Video PID (null for radio).
+  final int? vpid;
+  final VideoCodec? video;
+  final List<NewAudioTrack> audio;
+  final int? pcrPid;
+  final int? pmtPid;
+  final int? teletextPid;
+  final bool scrambled;
+
+  /// Transport stream and original network ids, when known.
+  final int? tsid;
+  final int? networkId;
+  final String provider;
+
+  const NewChannelSpec({
+    required this.name,
+    required this.isRadio,
+    required this.sid,
+    this.vpid,
+    this.video,
+    this.audio = const [],
+    this.pcrPid,
+    this.pmtPid,
+    this.teletextPid,
+    this.scrambled = false,
+    this.tsid,
+    this.networkId,
+    this.provider = '',
+  });
+}
+
+/// Formats that can take channels described field by field (from a site
+/// like KingOfSat). A new record is a copy of one of the file's own
+/// channels of the same kind, with only fields at verified places changed.
+abstract class ChannelCreatingFormat implements TransponderAddingFormat {
+  /// A new channel on [tp] (a transponder of [db]), not yet added to a list;
+  /// null when the file has no channel of that kind to copy.
+  Channel? createChannel(ReceiverDatabase db, NewChannelSpec spec, Transponder tp);
+}

@@ -30,6 +30,7 @@ enum EditorTool {
   verifyExport,
   merge,
   monthly,
+  kingOfSat,
 }
 
 class _ToolInfo {
@@ -48,6 +49,8 @@ const List<(String, List<_ToolInfo>)> _sections = [
     [
       _ToolInfo(EditorTool.monthly, Icons.event_repeat_rounded, 'التحديث الشهري', 'إعداداتك بتتطبّق خطوة بخطوة',
           Color(0xFF4F46E5)),
+      _ToolInfo(
+          EditorTool.kingOfSat, Icons.travel_explore_rounded, 'قنوات ناقصة', 'من KingOfSat بتردداتها', AppTheme.green),
     ],
   ),
   (
