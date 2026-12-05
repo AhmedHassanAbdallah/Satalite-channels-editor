@@ -140,6 +140,60 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
     });
   }
 
+  /// The user writes their own name: it replaces the proposal (and the
+  /// other channels with the same old name) and goes to the personal
+  /// dictionary, so every file after this one gets it first.
+  Future<void> _editProposal(ArabizeReport report, ArabizeProposal p) async {
+    final controller = TextEditingController(text: p.newName);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اكتب الاسم اللي يعجبك'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(p.oldName, textDirection: TextDirection.ltr, style: TextStyle(color: Theme.of(ctx).hintColor)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: _maxLen,
+              decoration: const InputDecoration(hintText: 'الاسم بالعربي'),
+              onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+            ),
+            Text(
+              'هيتحفظ في قاموسك الشخصي، وأي ملف بعد كده فيه «${p.oldName}» هياخد الاسم ده الأول.',
+              style: TextStyle(color: Theme.of(ctx).hintColor, fontSize: 12.5, height: 1.4),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (!mounted || updated == null || updated.isEmpty || updated == p.newName) return;
+    final key = Arabizer.learnedKey(p.oldName);
+    final learned = LearnedNames.instance.learn(p.oldName, updated, dictionary: _dict);
+    setState(() {
+      for (final q in report.proposals) {
+        if (q == p || Arabizer.learnedKey(q.oldName) == key) {
+          q.newName = updated;
+          if (learned) q.source = ArabizeSource.learned;
+          _chosen.add(q);
+        }
+      }
+    });
+    showAppSnack(
+      context,
+      learned
+          ? 'اتحفظ «$updated» في قاموسك الشخصي 👌'
+          : 'اتغيّر الاسم في الملف ده بس (القاموس الشخصي بيحفظ الأسماء العربية).',
+    );
+  }
+
   void _apply() {
     for (final p in _chosen) {
       p.channel.name = p.newName;
@@ -369,7 +423,7 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             subtitle: Text(
-              'شيل علامة الصح من أي اسم مش عاجبك'
+              'شيل علامة الصح من أي اسم مش عاجبك، أو دوس على القلم واكتب اسمك'
               '${_count(report, ArabizeSource.learned, 'من أسماءك')}'
               '${_count(report, ArabizeSource.online, 'من الإنترنت')}'
               '${_count(report, ArabizeSource.meaning, 'مترجم بالمعنى')}'
@@ -400,6 +454,7 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
               child: CheckboxListTile(
                 value: _chosen.contains(p),
                 onChanged: (v) => setState(() => v == true ? _chosen.add(p) : _chosen.remove(p)),
+                contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 12),
                 title: Row(
                   children: [
                     Flexible(
@@ -412,6 +467,8 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
                       const SizedBox(width: 6),
                       _SourceBadge(p.source),
                     ],
+                    const SizedBox(width: 6),
+                    Text('${p.newName.length}', style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
                   ],
                 ),
                 subtitle: Text(
@@ -419,9 +476,11 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.right,
                 ),
-                secondary: Text(
-                  '${p.newName.length}',
-                  style: TextStyle(color: Theme.of(context).hintColor),
+                secondary: IconButton(
+                  tooltip: 'عدّل الاسم',
+                  icon: const Icon(Icons.edit_rounded),
+                  color: AppTheme.brand,
+                  onPressed: () => _editProposal(report, p),
                 ),
               ),
             ),
