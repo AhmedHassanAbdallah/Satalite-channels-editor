@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ready_files.dart';
 
@@ -72,7 +75,7 @@ class ReceiverFile {
       );
 
   static const satsLabels = {'nilesat': 'نايل سات', 'motor': 'موتور (أقمار كتير)', 'other': 'أقمار تانية'};
-  static const languageLabels = {'ar': 'عربي', 'en': 'إنجليزي'};
+  static const languageLabels = {'ar': 'عربي', 'en': 'إنجليزي', 'ar_en': 'عربي + إنجليزي'};
   static const religionLabels = {'islamic': 'إسلامي', 'christian': 'مسيحي'};
 
   /// "نايل سات • عربي • إسلامي".
@@ -125,6 +128,25 @@ class ReceiverModel {
       );
 
   Uri? get imageUrl => image == null ? null : Uri.parse(ReceiverCatalog.base + image!);
+
+  /// Chips without the "+ 261" lines (software numbers), for the list.
+  List<String> get mainChips => [
+        for (final c in chips)
+          if (!c.trimLeft().startsWith('+')) c
+      ];
+
+  /// Processor family from the chips: Sunplus, GX, HiSilicon, Montage, Ali,
+  /// Amlogic, else "أخرى".
+  String get family {
+    final p = chips.where((c) => c.contains('معالج')).join(' ').toLowerCase();
+    if (RegExp(r'hisilicon|hi3\d{3}').hasMatch(p)) return 'HiSilicon';
+    if (p.contains('sunplus') || p.contains('فانيلا') || p.contains('vanill')) return 'Sunplus';
+    if (p.contains('gx')) return 'GX';
+    if (p.contains('montage')) return 'Montage';
+    if (p.contains('ali')) return 'Ali';
+    if (p.contains('amlogic')) return 'Amlogic';
+    return 'أخرى';
+  }
 }
 
 /// A receiver's use of a file. [tag]: "chip" (chosen by the receiver's
@@ -156,14 +178,39 @@ class ReceiverCatalogData {
           if (files[ref.id] != null) files[ref.id]!
       ];
 
+  /// The receiver's files, newest first (the catalog order otherwise).
+  List<ReceiverFile> newestFirst(ReceiverModel r) {
+    final list = filesOf(r);
+    final indexed = [for (var i = 0; i < list.length; i++) (i, list[i])];
+    indexed.sort((a, b) {
+      final c = b.$2.date.compareTo(a.$2.date);
+      return c != 0 ? c : a.$1.compareTo(b.$1);
+    });
+    return [for (final e in indexed) e.$2];
+  }
+
+  /// Processor families present, most receivers first ("أخرى" last).
+  List<String> get families {
+    final count = <String, int>{};
+    for (final r in receivers) {
+      count[r.family] = (count[r.family] ?? 0) + 1;
+    }
+    final list = count.keys.toList()
+      ..sort((a, b) => a == 'أخرى'
+          ? 1
+          : b == 'أخرى'
+              ? -1
+              : count[b]!.compareTo(count[a]!));
+    return list;
+  }
+
   /// Receivers whose name or chips contain every word of [query] (Arabic
-  /// letters unified, case ignored).
-  List<ReceiverModel> search(String query) {
+  /// letters unified, case ignored), of processor [family] when given.
+  List<ReceiverModel> search(String query, {String? family}) {
     final words = _norm(query).split(' ').where((w) => w.isNotEmpty).toList();
-    if (words.isEmpty) return receivers;
     return [
       for (final r in receivers)
-        if (words.every(_norm('${r.name} ${r.chips.join(' ')}').contains)) r
+        if ((family == null || r.family == family) && words.every(_norm('${r.name} ${r.chips.join(' ')}').contains)) r
     ];
   }
 
@@ -221,9 +268,144 @@ class ReceiverCatalog {
     return ReceiverCatalogData.parse(utf8.decode(r.bodyBytes));
   }
 
+  /// Downloads [f] and checks its size and SHA-256 against the catalog.
   Future<Uint8List> download(ReceiverFile f) async {
     final r = await _client.get(f.url).timeout(const Duration(seconds: 120));
-    if (r.statusCode != 200) throw HttpException('HTTP ${r.statusCode}');
-    return r.bodyBytes;
+    if (r.statusCode != 200) throw HttpException('الملف مش متاح دلوقتي (HTTP ${r.statusCode})');
+    return verify(f, r.bodyBytes);
+  }
+
+  static Uint8List verify(ReceiverFile f, Uint8List bytes) {
+    if (f.size > 0 && bytes.length != f.size) throw const FormatException('حجم الملف مش مطابق');
+    if (f.sha.isNotEmpty && sha256.convert(bytes).toString() != f.sha) {
+      throw const FormatException('الملف ما عداش التحقق (البصمة مختلفة)');
+    }
+    return bytes;
+  }
+}
+
+/// What changed in the receiver catalog since this phone last looked:
+/// new files, receivers that got their first file, files removed or
+/// replaced. Keys are `receiver:file:sha`, so a replaced file counts as one
+/// removed and one new.
+class ReceiverCatalogDiff {
+  /// False on the very first check: nothing is "new" yet, the catalog is
+  /// only recorded.
+  final bool seeded;
+  final Set<String> current;
+  final Set<String> newKeys;
+  final int newReceivers;
+  final int removed;
+
+  const ReceiverCatalogDiff({
+    required this.seeded,
+    required this.current,
+    required this.newKeys,
+    required this.newReceivers,
+    required this.removed,
+  });
+
+  int get newFiles => newKeys.length;
+  bool get changed => newFiles + removed > 0;
+
+  static Set<String> keysOf(ReceiverCatalogData data) => {
+        for (final r in data.receivers)
+          for (final ref in r.files)
+            if (data.files[ref.id] != null) '${r.id}:${ref.id}:${data.files[ref.id]!.sha}',
+      };
+
+  static ReceiverCatalogDiff compare(ReceiverCatalogData data, Set<String>? seen) {
+    final current = keysOf(data);
+    if (seen == null) {
+      return ReceiverCatalogDiff(seeded: false, current: current, newKeys: const {}, newReceivers: 0, removed: 0);
+    }
+    final seenReceivers = {for (final s in seen) s.split(':').first};
+    final fresh = current.difference(seen);
+    return ReceiverCatalogDiff(
+      seeded: true,
+      current: current,
+      newKeys: fresh,
+      newReceivers: {for (final s in fresh) s.split(':').first}.difference(seenReceivers).length,
+      removed: seen.difference(current).length,
+    );
+  }
+
+  /// "ملفات ريسيفرات جديدة: 3 / ريسيفرات جديدة: 1 / ملفات اتشالت أو اتبدلت: 2".
+  String summary() => [
+        if (newFiles > 0) 'ملفات ريسيفرات جديدة: $newFiles',
+        if (newReceivers > 0) 'ريسيفرات جديدة: $newReceivers',
+        if (removed > 0) 'ملفات اتشالت أو اتبدلت: $removed',
+      ].join('\n');
+
+  /// The new files, newest first: (receiver name, "نايل سات • عربي · date").
+  List<(String, String)> newest(ReceiverCatalogData data, {int max = 5}) {
+    final rows = <(String, String, String)>[];
+    for (final r in data.receivers) {
+      for (final ref in r.files) {
+        final f = data.files[ref.id];
+        if (f == null || !newKeys.contains('${r.id}:${f.id}:${f.sha}')) continue;
+        rows.add((f.date, r.name, '${f.title} · ${f.date}'));
+      }
+    }
+    rows.sort((a, b) => b.$1.compareTo(a.$1));
+    return [for (final row in rows.take(max)) (row.$2, row.$3)];
+  }
+}
+
+/// Remembers which receiver files this phone has seen, and when the
+/// "new receiver files" notice was last shown (once a day at most).
+class ReceiverCatalogSeen {
+  static const _seenKey = 'receiver_catalog_seen';
+  static const _dayKey = 'receiver_catalog_notice_day';
+
+  static Future<Set<String>?> load() async {
+    final p = await SharedPreferences.getInstance();
+    return p.getStringList(_seenKey)?.toSet();
+  }
+
+  static Future<void> commit(ReceiverCatalogDiff d) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList(_seenKey, d.current.toList()..sort());
+  }
+
+  /// Whether the notice may be shown today; marks today when it may.
+  static Future<bool> takeToday(DateTime now) async {
+    final p = await SharedPreferences.getInstance();
+    final today = '${now.year}-${now.month}-${now.day}';
+    if (p.getString(_dayKey) == today) return false;
+    await p.setString(_dayKey, today);
+    return true;
+  }
+}
+
+/// Dish's start-up notice: once the app is open, the receiver catalog is
+/// compared with what this phone saw; changes are offered once a day.
+class ReceiverCatalogNotice {
+  ReceiverCatalogNotice._();
+
+  /// Set when there is something to tell; the app shell shows it.
+  static final ValueNotifier<(ReceiverCatalogDiff, ReceiverCatalogData)?> pending = ValueNotifier(null);
+
+  static Future<void> check({ReceiverCatalog? catalog, DateTime? now}) async {
+    try {
+      final data = await (catalog ?? ReceiverCatalog()).fetch();
+      if (data.receivers.isEmpty) return;
+      final diff = ReceiverCatalogDiff.compare(data, await ReceiverCatalogSeen.load());
+      if (!diff.seeded) {
+        await ReceiverCatalogSeen.commit(diff); // first run: only record
+        return;
+      }
+      if (!diff.changed || !await ReceiverCatalogSeen.takeToday(now ?? DateTime.now())) return;
+      pending.value = (diff, data);
+    } catch (_) {
+      // Offline: nothing to say.
+    }
+  }
+
+  /// The user looked at the catalog: everything in it is seen.
+  static Future<void> markSeen(ReceiverCatalogData data) async {
+    if (data.receivers.isEmpty) return;
+    await ReceiverCatalogSeen.commit(ReceiverCatalogDiff.compare(data, const {}));
+    pending.value = null;
   }
 }

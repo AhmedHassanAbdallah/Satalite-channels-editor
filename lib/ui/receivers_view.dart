@@ -18,12 +18,16 @@ class ReceiversBrowser extends StatefulWidget {
   /// Widgets shown above the list (banners).
   final List<Widget> header;
 
+  /// Processor family selected at first (e.g. "HiSilicon").
+  final String? family;
+
   const ReceiversBrowser({
     super.key,
     required this.data,
     required this.catalog,
     required this.newKeys,
     this.header = const [],
+    this.family,
   });
 
   @override
@@ -32,22 +36,50 @@ class ReceiversBrowser extends StatefulWidget {
 
 class _ReceiversBrowserState extends State<ReceiversBrowser> {
   String _query = '';
+  late String? _family = widget.family;
 
   bool _hasNew(ReceiverModel r) =>
       widget.newKeys.isNotEmpty && widget.data.filesOf(r).any((f) => widget.newKeys.contains(f.asReadyFile('').key));
 
   @override
   Widget build(BuildContext context) {
-    final list = widget.data.search(_query);
+    final list = widget.data.search(_query, family: _family);
+    final families = widget.data.families;
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      itemCount: widget.header.length + 1 + (list.isEmpty ? 1 : list.length),
+      itemCount: widget.header.length + 2 + (list.isEmpty ? 1 : list.length),
       itemBuilder: (context, i) {
         if (i < widget.header.length) return widget.header[i];
         i -= widget.header.length;
+        if (i == 1) {
+          // Processor family, as Dish's "HiSilicon files" section.
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('كل المعالجات'),
+                  selected: _family == null,
+                  onSelected: (_) => setState(() => _family = null),
+                ),
+                for (final f in families)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 6),
+                    child: ChoiceChip(
+                      label: Text(f),
+                      selected: _family == f,
+                      onSelected: (_) => setState(() => _family = _family == f ? null : f),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
+        if (i > 1) i--;
         if (i == 0) {
           return Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 12),
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: TextField(
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
@@ -80,7 +112,7 @@ class _ReceiversBrowserState extends State<ReceiversBrowser> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => ReceiverScreen(
                 receiver: r,
-                files: widget.data.filesOf(r),
+                files: widget.data.newestFirst(r),
                 catalog: widget.catalog,
                 newKeys: widget.newKeys,
               ),
@@ -131,9 +163,9 @@ class _ReceiverTile extends StatelessWidget {
                         if (isNew) const _Badge('جديد', AppTheme.pink),
                       ],
                     ),
-                    if (receiver.chips.isNotEmpty)
+                    if (receiver.mainChips.isNotEmpty)
                       Text(
-                        receiver.chips.join(' • '),
+                        receiver.mainChips.join(' • '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: hint, fontSize: 12),
@@ -225,15 +257,43 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
             f
       ];
 
-  Future<void> _open(ReceiverFile f) async {
+  /// Files with a tag (flash read, chosen by chip, not tried on this model)
+  /// are confirmed first, as in Dish.
+  Future<bool> _confirm(ReceiverFileRef? ref) async {
+    final tag = ref?.tag;
+    if (tag == null) return true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ref!.note ?? 'قبل التنزيل'),
+        content: Text('خُد نسخة احتياطية من ملف الريسيفر الأصلي الأول. الملف ده التطبيق ماجرّبهوش على الموديل ده.'
+            '${tag == 'flash' ? '\n\nده صورة فلاش كاملة، مش قنوات بس (بتتكتب بالبروجرامر).' : ''}'
+            '${tag == 'chip' ? '\n\nاتأكد إن نوع المعالج مطابق لريسيفرك.' : ''}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('نزّل')),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  /// Downloads (size and SHA-256 checked), then opens it in the editor or,
+  /// with [saveOnly], hands it over as it is (save to the phone, USB, share).
+  Future<void> _open(ReceiverFile f, ReceiverFileRef? ref, {bool saveOnly = false}) async {
+    if (!await _confirm(ref) || !mounted) return;
     setState(() => _downloading = f.id);
     try {
       final bytes = await widget.catalog.download(f);
       if (!mounted) return;
       setState(() => _downloading = null);
-      await openChannelBytes(context, f.name, bytes, saveKind: 'ready');
+      if (saveOnly) {
+        await shareFileBytes(context, f.name, bytes);
+      } else {
+        await openChannelBytes(context, f.name, bytes, saveKind: 'ready');
+      }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'التحميل ما نجحش: $e');
+      if (mounted) showAppSnack(context, 'التحميل ما نجحش: ${e is FormatException ? e.message : e}');
     } finally {
       if (mounted) setState(() => _downloading = null);
     }
@@ -304,7 +364,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
           ),
           const SizedBox(height: 12),
           ...filters,
-          SectionTitle('الملفات (${shown.length})'),
+          SectionTitle('الملفات (${shown.length}) • الأحدث الأول'),
           for (final f in shown)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -313,7 +373,8 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
                 note: refs[f.id]?.note,
                 isNew: widget.newKeys.contains(f.asReadyFile('').key),
                 busy: _downloading == f.id,
-                onTap: _downloading == null ? () => _open(f) : null,
+                onTap: _downloading == null ? () => _open(f, refs[f.id]) : null,
+                onSave: _downloading == null ? () => _open(f, refs[f.id], saveOnly: true) : null,
               ),
             ),
           if (widget.files.any((f) => f.editable == false))
@@ -338,7 +399,17 @@ class _FileTile extends StatelessWidget {
   final bool busy;
   final VoidCallback? onTap;
 
-  const _FileTile({required this.file, required this.note, required this.isNew, required this.busy, this.onTap});
+  /// Save or share the file as it is, without opening it.
+  final VoidCallback? onSave;
+
+  const _FileTile({
+    required this.file,
+    required this.note,
+    required this.isNew,
+    required this.busy,
+    this.onTap,
+    this.onSave,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -347,6 +418,7 @@ class _FileTile extends StatelessWidget {
     final details = [
       if (file.author.isNotEmpty) 'ترتيب ${file.author}',
       if (editable && file.tv + file.radio > 0) '${file.tv} تلفزيون • ${file.radio} راديو',
+      _size(file.size),
       if (file.date.isNotEmpty) file.date,
     ].join('  •  ');
     return Card(
@@ -404,13 +476,20 @@ class _FileTile extends StatelessWidget {
                   child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
                 )
               else
-                const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.chevron_left_rounded)),
+                IconButton(
+                  tooltip: 'حفظ الملف زي ما هو',
+                  onPressed: onSave,
+                  icon: const Icon(Icons.save_alt_rounded),
+                ),
             ],
           ),
         ),
       ),
     );
   }
+
+  static String _size(int bytes) =>
+      bytes >= 1 << 20 ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB' : '${(bytes / 1024).round()} KB';
 }
 
 class _Badge extends StatelessWidget {

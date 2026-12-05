@@ -47,6 +47,7 @@ class _ReadyFilesScreenState extends State<ReadyFilesScreen> {
       ).wait;
       if (files == null && receivers == null) throw StateError('offline');
       final all = [...?files, ...?receivers?.asReadyFiles()];
+      if (receivers != null) await ReceiverCatalogNotice.markSeen(receivers);
       final fresh = await ReadyFilesCatalog.newKeys(all);
       await ReadyFilesCatalog.markSeen(all);
       if (mounted) {
