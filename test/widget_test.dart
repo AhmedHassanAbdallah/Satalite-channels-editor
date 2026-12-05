@@ -52,10 +52,10 @@ void main() {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const SatMasterEditorApp());
+    await tester.pumpWidget(const ArzoqiSatApp());
     await tester.pump();
 
-    expect(find.text('سات ماستر'), findsOneWidget);
+    expect(find.text('أرزقي سات'), findsOneWidget);
     expect(find.text('افتح ملف القنوات'), findsOneWidget);
     expect(find.text('الأجهزة المدعومة'), findsOneWidget);
     expect(find.text('توين Twin'), findsOneWidget);

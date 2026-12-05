@@ -15,7 +15,7 @@ import 'arabizer.dart';
 class OnlineNameLookup {
   static const String _api = 'https://www.wikidata.org/w/api.php';
   static const Map<String, String> _headers = {
-    'User-Agent': 'SatMasterEditor/0.4 (satellite channel list editor)',
+    'User-Agent': 'ArzoqiSat/0.4 (satellite channel list editor)',
   };
 
   /// What Wikidata calls a channel in the item description.

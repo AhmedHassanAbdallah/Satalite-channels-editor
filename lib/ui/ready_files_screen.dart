@@ -235,7 +235,7 @@ class _ReadyTile extends StatelessWidget {
                           Container(
                             margin: const EdgeInsetsDirectional.only(start: 6),
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                            decoration: BoxDecoration(color: AppTheme.pink, borderRadius: BorderRadius.circular(8)),
+                            decoration: BoxDecoration(color: AppTheme.purple, borderRadius: BorderRadius.circular(8)),
                             child: const Text(
                               'جديد',
                               style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),

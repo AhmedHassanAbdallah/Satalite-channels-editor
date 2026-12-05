@@ -243,7 +243,7 @@ void main() {
       final calls = <Uri>[];
       final client = MockClient((req) async {
         calls.add(req.url);
-        expect(req.headers['User-Agent'], contains('SatMasterEditor'));
+        expect(req.headers['User-Agent'], contains('ArzoqiSat'));
         final q = req.url.queryParameters;
         if (q['action'] == 'wbsearchentities') {
           final results = switch (q['search']) {

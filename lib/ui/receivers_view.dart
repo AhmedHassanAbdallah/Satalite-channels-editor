@@ -160,7 +160,7 @@ class _ReceiverTile extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                           ),
                         ),
-                        if (isNew) const _Badge('جديد', AppTheme.pink),
+                        if (isNew) const _Badge('جديد', AppTheme.purple),
                       ],
                     ),
                     if (receiver.mainChips.isNotEmpty)
@@ -202,7 +202,7 @@ class ReceiverPhoto extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: AppTheme.toolGradient(AppTheme.violet),
+        gradient: AppTheme.toolGradient(AppTheme.brand),
         borderRadius: BorderRadius.circular(size / 3.5),
       ),
       child: Icon(Icons.router_rounded, color: Colors.white, size: size / 2),
@@ -453,7 +453,7 @@ class _FileTile extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                           ),
                         ),
-                        if (isNew) const _Badge('جديد', AppTheme.pink),
+                        if (isNew) const _Badge('جديد', AppTheme.purple),
                         if (!editable) const _Badge('تحميل بس', AppTheme.amber),
                       ],
                     ),

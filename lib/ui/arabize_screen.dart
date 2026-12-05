@@ -336,7 +336,7 @@ class _ArabizeScreenState extends State<ArabizeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.sentiment_satisfied_alt, size: 64, color: AppTheme.violet),
+              const Icon(Icons.sentiment_satisfied_alt, size: 64, color: AppTheme.brand),
               const SizedBox(height: 12),
               Text(
                 report.unchanged > 0
@@ -487,9 +487,9 @@ class _SourceBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (text, color) = switch (source) {
       ArabizeSource.dictionary => ('', AppTheme.green),
-      ArabizeSource.learned => ('من أسماءك', AppTheme.pink),
+      ArabizeSource.learned => ('من أسماءك', AppTheme.purple),
       ArabizeSource.online => ('من الإنترنت', AppTheme.cyan),
-      ArabizeSource.meaning => ('مترجم', AppTheme.violet),
+      ArabizeSource.meaning => ('مترجم', AppTheme.brand),
       ArabizeSource.sound => ('نطق', AppTheme.amber),
     };
     return Container(

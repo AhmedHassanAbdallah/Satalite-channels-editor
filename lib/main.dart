@@ -12,18 +12,18 @@ void main() {
   DailyCheck.start();
   ReceiverCatalogNotice.check();
   AppSettings.loadThemeMode();
-  runApp(const SatMasterEditorApp());
+  runApp(const ArzoqiSatApp());
 }
 
-class SatMasterEditorApp extends StatelessWidget {
-  const SatMasterEditorApp({super.key});
+class ArzoqiSatApp extends StatelessWidget {
+  const ArzoqiSatApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ThemeMode>(
         valueListenable: AppSettings.themeMode,
         builder: (context, mode, _) => MaterialApp(
-              title: 'سات ماستر',
+              title: 'أرزقي سات',
               debugShowCheckedModeBanner: false,
               locale: const Locale('ar'),
               supportedLocales: const [Locale('ar'), Locale('en')],

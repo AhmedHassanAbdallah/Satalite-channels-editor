@@ -56,7 +56,7 @@ class _SectionCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(section.icon, color: AppTheme.violet),
+                Icon(section.icon, color: AppTheme.brand),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(section.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),

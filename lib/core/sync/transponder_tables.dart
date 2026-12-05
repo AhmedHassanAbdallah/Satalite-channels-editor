@@ -13,7 +13,7 @@ import 'cloud_frequency_sync.dart';
 class TransponderTables {
   static const String _list = 'https://api.github.com/repos/tvheadend/dtv-scan-tables/contents/dvb-s';
   static const String _raw = 'https://raw.githubusercontent.com/tvheadend/dtv-scan-tables/tvheadend/dvb-s/';
-  static const Map<String, String> _headers = {'User-Agent': 'SatMasterEditor/0.5'};
+  static const Map<String, String> _headers = {'User-Agent': 'ArzoqiSat/0.5'};
 
   final http.Client _client;
   TransponderTables({http.Client? client}) : _client = client ?? http.Client();

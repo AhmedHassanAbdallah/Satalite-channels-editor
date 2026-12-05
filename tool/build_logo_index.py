@@ -23,7 +23,7 @@ TAIL = re.compile(r'(fhd|uhd|hd|sd|4k|tv|channel)$')
 
 
 def get(name):
-    req = urllib.request.Request(API + name, headers={'User-Agent': 'SatMasterEditor logo index'})
+    req = urllib.request.Request(API + name, headers={'User-Agent': 'ArzoqiSat logo index'})
     with urllib.request.urlopen(req, timeout=120) as r:
         return json.load(r)
 

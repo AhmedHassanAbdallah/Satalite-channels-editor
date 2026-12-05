@@ -88,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Expanded(
               child: _ShortcutCard(
                 icon: Icons.settings_input_antenna_rounded,
-                color: AppTheme.pink,
+                color: AppTheme.purple,
                 title: 'ضبط الطبق',
                 subtitle: 'اتجاه وميل وبوصلة',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DishScreen())),
@@ -177,17 +177,10 @@ class _Hero extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: const Icon(Icons.satellite_alt_rounded, color: Colors.white, size: 28),
-                  ),
+                  const BrandLogo(size: 54),
                   const SizedBox(width: 12),
                   const Text(
-                    'سات ماستر',
+                    'أرزقي سات',
                     style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800),
                   ),
                 ],
@@ -203,7 +196,7 @@ class _Hero extends StatelessWidget {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white,
-                    foregroundColor: AppTheme.violet,
+                    foregroundColor: AppTheme.brand,
                     minimumSize: const Size(0, 58),
                   ),
                   onPressed: onOpen,
@@ -305,13 +298,13 @@ class _FamilyCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: AppTheme.violet.withValues(alpha: 0.12),
+                    color: AppTheme.brand.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     family.extensions,
                     textDirection: TextDirection.ltr,
-                    style: const TextStyle(color: AppTheme.violet, fontWeight: FontWeight.w800, fontSize: 12),
+                    style: const TextStyle(color: AppTheme.brand, fontWeight: FontWeight.w800, fontSize: 12),
                   ),
                 ),
                 const Spacer(),

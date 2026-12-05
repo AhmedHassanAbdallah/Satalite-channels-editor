@@ -1,4 +1,6 @@
-# سات ماستر — محرر قنوات الرسيفرات
+<p align="center"><img src="assets/brand/logo.png" width="180" alt="أرزقي سات"></p>
+
+# أرزقي سات — محرر قنوات الرسيفرات
 
 تطبيق Flutter (أندرويد / iOS) بالعربي لتعديل ملفات قنوات الرسيفرات وتصديرها بنفس صيغتها الأصلية.
 
@@ -83,4 +85,10 @@ flutter pub get
 flutter analyze
 flutter test
 flutter build apk --debug
+```
+
+## الهوية
+اللوجو والأيقونات (أندرويد العادية والـ adaptive والـ themed، iOS، شاشة البداية، `assets/brand/`) بتتعمل من `tool/brand/logo.js` (نفس ألوان `AppTheme`: بنفسجي، توتي، برتقالي على بنفسجي غامق):
+```bash
+node tool/brand/logo.js /tmp/brand && python3 tool/brand/export_icons.py /tmp/brand
 ```

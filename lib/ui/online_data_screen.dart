@@ -111,7 +111,7 @@ class _OnlineDataScreenState extends State<OnlineDataScreen> {
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
-                      foregroundColor: AppTheme.violet,
+                      foregroundColor: AppTheme.brand,
                     ),
                     onPressed: _updating ? null : _update,
                     icon: _updating
@@ -132,7 +132,7 @@ class _OnlineDataScreenState extends State<OnlineDataScreen> {
             children: [
               _InfoBox(
                 icon: Icons.translate,
-                color: AppTheme.violet,
+                color: AppTheme.brand,
                 value: _dictSize?.toString() ?? '…',
                 label: 'قناة في القاموس',
               ),

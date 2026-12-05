@@ -91,6 +91,6 @@ jobs:
           } > notes.md
           gh release create "$TAG" sat-master-editor.apk \
             --target "${{ github.sha }}" \
-            --title "سات ماستر $VERSION (بناء ${{ github.run_number }})" \
+            --title "أرزقي سات $VERSION (بناء ${{ github.run_number }})" \
             --notes-file notes.md \
             --latest
