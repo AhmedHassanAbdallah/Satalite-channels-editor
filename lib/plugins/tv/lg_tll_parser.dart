@@ -120,7 +120,7 @@ class LgTllParser implements ReceiverFormatPlugin {
     final radio = <Channel>[];
     final meta = <String, dynamic>{'original': bytes};
 
-    void add(String name, int number, Map<String, dynamic> extra) {
+    void add(String name, int number, Map<String, dynamic> extra, {bool? hidden}) {
       final isRadio = (number & 0x4000) != 0;
       final list = isRadio ? radio : tv;
       list.add(Channel(
@@ -133,7 +133,8 @@ class LgTllParser implements ReceiverFormatPlugin {
         tpId: -1,
         isRadio: isRadio,
         rawRecord: Uint8List(0),
-        extraJson: {...extra, 'name': name, 'number': number},
+        extraJson: {...extra, 'name': name, 'number': number, 'hidden': hidden},
+        hidden: hidden,
       ));
     }
 
@@ -147,7 +148,8 @@ class LgTllParser implements ReceiverFormatPlugin {
       meta.addAll({'json': root, 'prefix': s.substring(0, start), 'suffix': s.substring(end)});
       for (final o in list) {
         if (o is! Map) continue;
-        add(readable('${o['channelName'] ?? ''}'), (o['majorNumber'] as num?)?.toInt() ?? 0, {'obj': o});
+        add(readable('${o['channelName'] ?? ''}'), (o['majorNumber'] as num?)?.toInt() ?? 0, {'obj': o},
+            hidden: o['Invisible'] is bool ? o['Invisible'] as bool : null);
       }
     } else {
       final dtv = channelTag < 0 ? -1 : s.indexOf('<DTV>', channelTag);
@@ -163,7 +165,9 @@ class LgTllParser implements ReceiverFormatPlugin {
         final hex = tag(raw, 'hexVchName');
         final value = _unescape(tag(raw, 'vchName') ?? '');
         final name = readable(hex != null ? value : swapDecode(value));
-        add(name, int.tryParse(tag(raw, 'prNum') ?? '') ?? 0, {'raw': raw});
+        final invisible = int.tryParse(tag(raw, 'isInvisable') ?? '');
+        add(name, int.tryParse(tag(raw, 'prNum') ?? '') ?? 0, {'raw': raw},
+            hidden: invisible == null ? null : invisible != 0);
       }
       meta.addAll({
         'prefix': s.substring(0, dtv + spans.first.start),
@@ -174,7 +178,7 @@ class LgTllParser implements ReceiverFormatPlugin {
     meta['order'] = [...tv, ...radio].map((c) => c.originalIndex).toList();
     return ReceiverDatabase(
       formatId: formatId,
-      formatLabel: 'LG TV (تجريبي)',
+      formatLabel: 'LG TV (.TLL)',
       sourceFileName: fileName,
       rawFileHeader: Uint8List(0),
       satellites: [],
@@ -207,7 +211,8 @@ class LgTllParser implements ReceiverFormatPlugin {
     final moved = all.length != order.length ||
         [for (var i = 0; i < all.length; i++) all[i].originalIndex != order[i]].any((x) => x);
     final renamed = all.any((c) => c.name != c.extraJson!['name']);
-    if (!moved && !renamed) return db.formatMeta['original'] as Uint8List;
+    final hid = all.any((c) => c.hidden != c.extraJson!['hidden']);
+    if (!moved && !renamed && !hid) return db.formatMeta['original'] as Uint8List;
 
     // New numbers: each list counts up from its lowest original number.
     final numbers = <Channel, int>{};
@@ -239,6 +244,7 @@ class LgTllParser implements ReceiverFormatPlugin {
               o['chNameBase64'] = base64.encode([...b.sublist(0, n), ...List.filled(32 - n, 0)]);
             }
             o['majorNumber'] = numbers[c];
+            if (c.hidden != null && c.hidden != c.extraJson!['hidden']) o['Invisible'] = c.hidden;
             return o;
           }(),
       ];
@@ -250,6 +256,9 @@ class LgTllParser implements ReceiverFormatPlugin {
       var raw = c.extraJson!['raw'] as String;
       if (c.name != c.extraJson!['name']) raw = renameItem(raw, c.name);
       if (numbers[c] != c.extraJson!['number']) raw = replaceTag(raw, 'prNum', '${numbers[c]}');
+      if (c.hidden != null && c.hidden != c.extraJson!['hidden']) {
+        raw = replaceTag(raw, 'isInvisable', c.hidden! ? '1' : '0');
+      }
       out.write(raw);
     }
     out.write(suffix);

@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>مكانك بيتستخدم لحساب اتجاه وميل الطبق بس.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>حساسات الموبايل بتساعدك توجّه الطبق.</string>
 </dict>
 </plist>

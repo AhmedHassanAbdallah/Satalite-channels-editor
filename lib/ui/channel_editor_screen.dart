@@ -7,17 +7,23 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/arabize/arabizer.dart';
 import '../core/categories/channel_categories.dart';
+import '../core/cleaner/channel_cleaner.dart';
 import '../core/codecs/arabic_codecs.dart';
 import '../core/data/app_data_service.dart';
 import '../core/engine/list_matcher.dart';
 import '../core/engine/master_list_engine.dart';
 import '../core/library/file_library.dart';
+import '../core/merge/channel_merger.dart';
 import '../core/models/receiver_database.dart';
 import '../core/names/name_styler.dart';
 import '../core/satellites/satellite_groups.dart';
 import '../core/settings/app_settings.dart';
 import '../core/storage/master_list_repository.dart';
 import '../core/sync/cloud_frequency_sync.dart';
+import '../core/tools/export_check.dart';
+import '../core/tools/learned_names.dart';
+import '../core/tools/list_tools.dart';
+import '../core/tools/monthly_update.dart';
 import '../plugins/registry.dart';
 import 'arabize_screen.dart';
 import 'channel_avatar.dart';
@@ -26,6 +32,7 @@ import 'editor_tools.dart';
 import 'file_opener.dart';
 import 'master_list_screen.dart';
 import 'online_data_screen.dart';
+import 'receiver_preview_screen.dart';
 import 'satellites_screen.dart';
 import 'theme.dart';
 import 'transponders_screen.dart';
@@ -37,12 +44,18 @@ class _Snapshot {
   final List<Channel> radio;
   final Map<Channel, String> names;
   final Map<Channel, int?> favorites;
+  final Map<Channel, bool?> hidden;
+
+  /// Transponders added afterwards (by a merge) are dropped again.
+  final int transponders;
 
   _Snapshot(ReceiverDatabase db)
-      : tv = [...db.tvChannels],
+      : transponders = db.transponders.length,
+        tv = [...db.tvChannels],
         radio = [...db.radioChannels],
         names = {for (final c in db.allChannels) c: c.name},
-        favorites = {for (final c in db.allChannels) c: c.favoriteMask};
+        favorites = {for (final c in db.allChannels) c: c.favoriteMask},
+        hidden = {for (final c in db.allChannels) c: c.hidden};
 
   void restore(ReceiverDatabase db) {
     db.tvChannels
@@ -53,6 +66,8 @@ class _Snapshot {
       ..addAll(radio);
     names.forEach((c, n) => c.name = n);
     favorites.forEach((c, f) => c.favoriteMask = f);
+    hidden.forEach((c, h) => c.hidden = h);
+    if (db.transponders.length > transponders) db.transponders.removeRange(transponders, db.transponders.length);
   }
 }
 
@@ -60,7 +75,10 @@ class ChannelEditorScreen extends StatefulWidget {
   final ReceiverFormatPlugin plugin;
   final ReceiverDatabase db;
 
-  const ChannelEditorScreen({super.key, required this.plugin, required this.db});
+  /// Tool started as soon as the editor opens (the "merge files" shortcut).
+  final EditorTool? initialTool;
+
+  const ChannelEditorScreen({super.key, required this.plugin, required this.db, this.initialTool});
 
   @override
   State<ChannelEditorScreen> createState() => _ChannelEditorScreenState();
@@ -91,6 +109,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     super.initState();
     _loadNilesat();
     LogoStore.ensureLoaded();
+    final tool = widget.initialTool;
+    if (tool != null) WidgetsBinding.instance.addPostFrameCallback((_) => _runTool(tool));
   }
 
   /// Nilesat frequencies help recognise Nilesat satellites with odd names.
@@ -141,6 +161,11 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     if (name == null) return;
     try {
       final bytes = _plugin.export(db);
+      final check = ExportCheck.run(_plugin, db, bytes);
+      if ((!check.ok || check.warnings.isNotEmpty) && mounted) {
+        final go = await showExportCheck(context, check, saving: true);
+        if (go != true) return;
+      }
       final dir = Directory('${(await getTemporaryDirectory()).path}/export');
       await dir.create(recursive: true);
       final outFile = File('${dir.path}/$name');
@@ -332,11 +357,45 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         return _openMasterList();
       case EditorTool.onlineData:
         return _openOnlineData();
+      case EditorTool.sortByName:
+        return _sortByName();
+      case EditorTool.duplicates:
+        return _deleteFound(
+          ListTools.duplicates(_db, _visible),
+          title: 'حذف القنوات المكرّرة',
+          body: 'دي قنوات متكرّرة (نفس القناة على نفس التردد). هنسيب أول نسخة من كل قناة ونحذف الباقي.',
+          none: 'مفيش قنوات مكرّرة 👌',
+        );
+      case EditorTool.scrambled:
+        return _deleteFound(
+          ListTools.scrambled(_visible),
+          title: 'حذف القنوات المشفّرة',
+          body: 'القنوات دي الملف بيقول إنها مشفّرة (محتاجة كارت أو اشتراك).',
+          none: 'مفيش قنوات مشفّرة في القايمة دي.',
+        );
+      case EditorTool.clearFavorites:
+        return _clearFavorites();
+      case EditorTool.preview:
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ReceiverPreviewScreen(db: _db, maxNameChars: _plugin.maxNameChars, radio: _showRadio),
+        ));
+        return;
+      case EditorTool.verifyExport:
+        return _verifyOnly();
+      case EditorTool.merge:
+        return _mergeFile();
+      case EditorTool.monthly:
+        return _monthly();
     }
   }
 
   Future<void> _openToolsHub() async {
-    final tool = await showToolsHub(context, favoritesSupported: _plugin is FavoriteGroupsFormat);
+    final tool = await showToolsHub(
+      context,
+      favoritesSupported: _plugin is FavoriteGroupsFormat,
+      scrambledKnown: ListTools.knowsScrambled(_db),
+      mergeSupported: _plugin is ChannelMergingFormat,
+    );
     if (tool != null && mounted) await _runTool(tool);
   }
 
@@ -380,6 +439,106 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     if (!changed) _snack('مالقيناش قنوات من الأنواع دي.');
   }
 
+  void _sortByName() {
+    final visible = _visible;
+    if (visible.isEmpty) return _snack('مفيش قنوات ظاهرة.');
+    final changed = _withUndo(() {
+      final sorted = [...visible];
+      final n = ListTools.sortByName(sorted);
+      _writeVisible(visible, sorted);
+      return n == 0 ? null : 'اترتّبت ${visible.length} قناة بالاسم 🔤';
+    });
+    if (!changed) _snack('القنوات مترتّبة بالاسم خلاص.');
+  }
+
+  /// Shows [found] for confirmation and removes them (undo from the message).
+  Future<void> _deleteFound(
+    List<Channel> found, {
+    required String title,
+    required String body,
+    required String none,
+  }) async {
+    if (found.isEmpty) return _snack(none);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$body\n\nلقينا ${found.length} قناة${_filtered ? ' (من القنوات الظاهرة بس)' : ''}:'),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final c in found.take(200))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text('• ${c.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    if (found.length > 200) Text('و ${found.length - 200} كمان…'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.rose),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('احذف ${found.length}'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _withUndo(() {
+      final n = _db.removeChannels(found.toSet());
+      _selected.clear();
+      return 'اتحذف $n قناة';
+    });
+  }
+
+  Future<void> _clearFavorites() async {
+    final withFav = _db.allChannels.where((c) => (c.favoriteMask ?? 0) != 0).length;
+    if (withFav == 0) return _snack('مفيش قنوات في المفضلة.');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.star_border_rounded, color: AppTheme.amber, size: 40),
+        title: const Text('إلغاء كل المفضلات'),
+        content: Text('هنشيل $withFav قناة من كل مجموعات المفضلة (القنوات نفسها مش هتتحذف).'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('فضّي المفضلة')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _withUndo(() {
+      final n = ListTools.clearFavorites(_db.allChannels);
+      return n == 0 ? null : 'اتشالت $n قناة من المفضلة';
+    });
+  }
+
+  /// Builds the file and reads it back, without saving anything.
+  Future<void> _verifyOnly() async {
+    try {
+      final bytes = _plugin.export(_db);
+      final check = ExportCheck.run(_plugin, _db, bytes);
+      if (!mounted) return;
+      await showExportCheck(context, check, saving: false);
+    } catch (e) {
+      _snack('ما قدرناش نجهّز الملف: $e');
+    }
+  }
+
   Future<void> _autoFavorites() async {
     final Object plugin = _plugin;
     if (plugin is! FavoriteGroupsFormat) return;
@@ -390,6 +549,105 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       return n == 0 ? null : 'اتحطت $n قناة في المفضلة ⭐';
     });
     if (!changed) _snack('المفضلة متظبطة خلاص.');
+  }
+
+  /// The saved monthly routine, step by step.
+  Future<void> _monthly() async {
+    final recipe = await MonthlyRecipe.load();
+    final done = <MonthlyStep>{};
+    while (mounted) {
+      final step = await showMonthlySheet(
+        context,
+        recipe,
+        maxChars: _nameLimit,
+        canAddTransponders: _plugin is TransponderAddingFormat,
+        done: done,
+      );
+      if (step == null || !mounted) return;
+      switch (step) {
+        case MonthlyStep.apply:
+          ChannelNameDictionary? dict;
+          ChannelCleaner? cleaner;
+          try {
+            dict = recipe.arabize ? await AppDataService.loadDictionary() : null;
+          } catch (_) {}
+          try {
+            cleaner = recipe.removeTest || recipe.removeAdult ? await AppDataService.loadCleaner() : null;
+          } catch (_) {}
+          await LearnedNames.instance.ensureLoaded();
+          if (!mounted) return;
+          final changed = _withUndo(() {
+            final r = MonthlyUpdate.apply(
+              _db,
+              recipe,
+              maxChars: _nameLimit,
+              dictionary: dict,
+              cleaner: cleaner,
+              learnedNames: LearnedNames.instance.map,
+              grouping: _grouping,
+            );
+            _selected.clear();
+            return r.changed ? r.describe() : null;
+          });
+          if (!changed) _snack('الملف ماكانش محتاج تغيير.');
+          done.add(step);
+        case MonthlyStep.transponders:
+          await _openTransponders();
+          done.add(step);
+        case MonthlyStep.export:
+          return _exportFile();
+      }
+    }
+  }
+
+  /// Adds the channels of another file of the same kind that this list
+  /// does not have yet (at the end of the TV and radio lists).
+  Future<void> _mergeFile() async {
+    final Object plugin = _plugin;
+    if (plugin is! ChannelMergingFormat) {
+      return _snack('الدمج متاح لملفات صن بلص (db15) وتشيماكس بس.');
+    }
+    final picked = await pickChannelFile(context);
+    if (picked == null || !mounted) return;
+    final (name, bytes) = picked;
+    ReceiverDatabase? other;
+    try {
+      if (_plugin.canParse(bytes)) other = _plugin.parse(bytes, fileName: name);
+    } catch (_) {
+      other = null;
+    }
+    if (other == null) {
+      return _snack('الملف ده مش من نفس نوع الملف المفتوح (${_db.formatLabel}).');
+    }
+    final source = other;
+    final blocker = plugin.mergeBlocker(_db, source);
+    if (blocker != null) return _snack(blocker);
+    MergeReport? report;
+    final changed = _withUndo(() {
+      report = ChannelMerger.merge(plugin, _db, source);
+      _rebuildGrouping();
+      return report!.added == 0 ? null : 'اتضاف ${report!.added} قناة من «$name»';
+    });
+    if (!mounted || report == null) return;
+    final r = report!;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(changed ? Icons.merge_rounded : Icons.info_rounded,
+            color: changed ? AppTheme.green : AppTheme.amber, size: 40),
+        title: Text(changed ? 'اتدمج الملفين' : 'مفيش قنوات جديدة'),
+        content: Text(
+          '• اتضاف ${r.added} قناة في آخر القايمة (تلفزيون وراديو)\n'
+          '• ${r.duplicates} قناة موجودة أصلاً فاتسابت\n'
+          '${r.newTransponders > 0 ? '• اتضاف ${r.newTransponders} تردد جديد\n' : ''}'
+          '${r.missingSatellites.isNotEmpty ? '• ${r.missingSatellites.values.fold(0, (a, b) => a + b)} قناة على أقمار مش موجودة في ملفك اتسابت: ${r.missingSatellites.keys.take(5).join('، ')}\n' : ''}'
+          '\nالملف الأصلي ماتغيّرش، والقنوات المضافة اتنسخت بكل بياناتها. رتّبها بعدين من الأدوات، '
+          'ولو مش عاجبك دوس «رجّع» في الرسالة اللي تحت.',
+          style: const TextStyle(height: 1.6),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+      ),
+    );
   }
 
   Future<void> _matchFile() async {
@@ -516,6 +774,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       ),
     );
     if (updated != null && updated.isNotEmpty && updated != ch.name) {
+      LearnedNames.instance.learn(ch.name, updated);
       setState(() {
         ch.name = updated;
         _dirty = true;
@@ -631,6 +890,20 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                 _askMoveTo(ch);
               },
             ),
+            if (ch.hidden != null)
+              ListTile(
+                leading:
+                    Icon(ch.hidden! ? Icons.visibility_rounded : Icons.visibility_off_rounded, color: AppTheme.amber),
+                title: Text(ch.hidden! ? 'أظهرها في قايمة الشاشة' : 'اخفيها من قايمة الشاشة'),
+                subtitle: const Text('القناة بتفضل في الملف'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _withUndo(() {
+                    ch.hidden = !ch.hidden!;
+                    return ch.hidden! ? 'اتخفت «${ch.name}»' : 'ظهرت «${ch.name}»';
+                  });
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.delete_outline_rounded, color: AppTheme.rose),
               title: const Text('احذفها'),
@@ -1175,6 +1448,16 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                             const Padding(
                               padding: EdgeInsetsDirectional.only(start: 4),
                               child: Icon(Icons.star_rounded, size: 16, color: AppTheme.amber),
+                            ),
+                          if (ch.scrambled == true)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(start: 4),
+                              child: Icon(Icons.lock_rounded, size: 14, color: hint),
+                            ),
+                          if (ch.hidden == true)
+                            const Padding(
+                              padding: EdgeInsetsDirectional.only(start: 4),
+                              child: Icon(Icons.visibility_off_rounded, size: 16, color: AppTheme.rose),
                             ),
                         ],
                       ),

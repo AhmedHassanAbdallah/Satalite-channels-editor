@@ -103,7 +103,10 @@ class SamsungZipParser implements ReceiverFormatPlugin {
         ));
       }
       var i = 0;
-      for (final r in sq.select('SELECT srvId, srvName, srvType, major, chId FROM SRV ORDER BY major, srvId')) {
+      final canHide = hasSqliteColumn(sq, 'SRV', 'hidden');
+      final cols = 'srvId, srvName, srvType, major, chId${canHide ? ', hidden' : ''}';
+      for (final r in sq.select('SELECT $cols FROM SRV ORDER BY major, srvId')) {
+        final hidden = canHide && r['hidden'] is num ? r['hidden'] != 0 : null;
         final isRadio = _isRadio(r['srvType']);
         final name = decodeName(r['srvName']);
         (isRadio ? radio : tv).add(Channel(
@@ -121,14 +124,16 @@ class SamsungZipParser implements ReceiverFormatPlugin {
             'name': name,
             'stored': r['srvName'],
             'major': (r['major'] as num?)?.toInt() ?? 0,
+            'hidden': hidden,
           },
+          hidden: hidden,
         ));
       }
     });
     if (tv.isEmpty && radio.isEmpty) throw const FormatException('ملف سامسونج من غير قنوات.');
     return ReceiverDatabase(
       formatId: formatId,
-      formatLabel: 'Samsung TV (تجريبي)',
+      formatLabel: 'Samsung TV (.zip)',
       sourceFileName: fileName,
       rawFileHeader: Uint8List(0),
       satellites: [],
@@ -156,7 +161,8 @@ class SamsungZipParser implements ReceiverFormatPlugin {
     final moved = all.length != order.length ||
         [for (var i = 0; i < all.length; i++) all[i].originalIndex != order[i]].any((x) => x);
     final renamed = all.where((c) => c.name != c.extraJson!['name']).toList();
-    if (!moved && renamed.isEmpty) return original;
+    final hid = all.where((c) => c.hidden != null && c.hidden != c.extraJson!['hidden']).toList();
+    if (!moved && renamed.isEmpty && hid.isEmpty) return original;
 
     final keep = {for (final c in all) c.extraJson!['id']};
     final deleted = (db.formatMeta['ids'] as List).where((id) => !keep.contains(id)).toList();
@@ -164,6 +170,9 @@ class SamsungZipParser implements ReceiverFormatPlugin {
       for (final c in renamed) {
         sq.execute('UPDATE SRV SET srvName = ? WHERE srvId = ?',
             [encodeName(c.name, c.extraJson!['stored']), c.extraJson!['id']]);
+      }
+      for (final c in hid) {
+        sq.execute('UPDATE SRV SET hidden = ? WHERE srvId = ?', [c.hidden! ? 1 : 0, c.extraJson!['id']]);
       }
       for (final id in deleted) {
         for (final t in ['SRV', 'SRV_DVB', 'SRV_FAV', 'SRV_EXT_APP', 'SRV_GENRE']) {

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../core/library/file_library.dart';
 import '../plugins/registry.dart';
+import 'dish_screen.dart';
 import 'file_opener.dart';
+import 'guides_screen.dart';
 import 'library_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -67,6 +69,48 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: 'مترتّبة ومعرّبة',
                 onTap: () => widget.onGoToTab(2),
               ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _ShortcutCard(
+                icon: Icons.merge_rounded,
+                color: AppTheme.green,
+                title: 'دمج ملفين',
+                subtitle: 'من غير تكرار',
+                onTap: () => pickAndMerge(context),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _ShortcutCard(
+                icon: Icons.settings_input_antenna_rounded,
+                color: AppTheme.pink,
+                title: 'ضبط الطبق',
+                subtitle: 'اتجاه وميل وبوصلة',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DishScreen())),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 4,
+          children: [
+            TextButton.icon(
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const GuideScreen(guide: Guide.receiverType))),
+              icon: const Icon(Icons.help_center_rounded, size: 20),
+              label: const Text('كيف أعرف نوع ريسيفري؟'),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const GuideScreen(guide: Guide.pullFile))),
+              icon: const Icon(Icons.usb_rounded, size: 20),
+              label: const Text('كيف أسحب ملف القنوات؟'),
             ),
           ],
         ),

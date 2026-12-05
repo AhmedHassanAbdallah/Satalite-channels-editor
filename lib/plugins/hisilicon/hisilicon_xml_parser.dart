@@ -145,6 +145,7 @@ class HisiliconXmlParser implements ReceiverFormatPlugin {
           isRadio: isRadio,
           rawRecord: Uint8List(0),
           extraJson: {'line': line, 'name': name},
+          scrambled: attr(t, 'ca_type').isEmpty ? null : _attrInt(t, 'ca_type') != 0,
         ));
         continue;
       }

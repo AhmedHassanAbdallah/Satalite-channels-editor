@@ -61,8 +61,8 @@ jobs:
       # The build number grows with every run, so a newer APK can update an older one.
       - name: Build release APK
         run: |
-          flutter build apk --release --build-number=${{ github.run_number }} \
-            || (echo "Retrying after a network error..." && sleep 60 && flutter build apk --release --build-number=${{ github.run_number }})
+          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} \
+            || (echo "Retrying after a network error..." && sleep 60 && flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }})
           cp build/app/outputs/flutter-apk/app-release.apk sat-master-editor.apk
 
       - name: Upload APK
