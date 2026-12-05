@@ -89,10 +89,11 @@ class SunplusSipdbParser implements ReceiverFormatPlugin {
       final cbd = ByteData.sublistView(raw);
       final name = _decodeText(raw.sublist(2, 40));
       final tpId = cbd.getUint16(40, Endian.little);
-      final pmtPid = cbd.getUint16(42, Endian.little);
+      // SID at 42, PMT at 82 (checked against KingOfSat on 4 ready lists).
+      final sid = cbd.getUint16(42, Endian.little);
       final vpid = cbd.getUint16(52, Endian.little);
       final pcrPid = cbd.getUint16(80, Endian.little);
-      final sid = cbd.getUint16(82, Endian.little);
+      final pmtPid = cbd.getUint16(82, Endian.little);
 
       // The header counts are the receiver's own split: data services with
       // no video (vpid 0x1FFF) can sit in the TV section and must stay there.

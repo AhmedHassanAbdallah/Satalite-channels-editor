@@ -7,7 +7,7 @@ import '../../core/models/receiver_database.dart';
 final Expando<String> _rawText = Expando<String>('chl raw text');
 
 /// Supports Chmax (.chl) concatenated UTF-8 JSON channel lists.
-class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
+class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat, ChannelCreatingFormat {
   @override
   String get formatId => 'chmax_chl_json';
 
@@ -191,6 +191,80 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
       extraJson: obj,
       scrambled: ch.scrambled,
       hidden: ch.hidden,
+    );
+  }
+
+  /// A copy of one of the file's "ch" objects of the same kind (the same
+  /// encryption when there is one) with the transponder, SID, name, PIDs,
+  /// codecs and audio tracks of [spec]; the other fields keep the file's
+  /// spelling.
+  @override
+  Channel? createChannel(ReceiverDatabase db, NewChannelSpec spec, Transponder tp) {
+    final all = (spec.isRadio ? db.radioChannels : db.tvChannels).where((c) => c.extraJson != null).toList();
+    if (all.isEmpty || !db.transponders.contains(tp)) return null;
+    final same = all.where((c) => (c.scrambled ?? false) == spec.scrambled).toList();
+    final t = (same.isEmpty ? all : same).first.extraJson!;
+    final obj = <String, dynamic>{...t};
+    void set(String k, Object v) {
+      if (t.containsKey(k)) obj[k] = v;
+    }
+
+    final vpid = spec.isRadio ? 8191 : (spec.vpid ?? 8191);
+    set('TPIndex', tp.id);
+    set('SID', spec.sid);
+    set('Name', spec.name);
+    set('VideoPID', vpid);
+    set('PcrPID', spec.pcrPid ?? vpid);
+    set('PmtPID', spec.pmtPid ?? 0);
+    set('TTXPID', spec.teletextPid ?? 8191);
+    final ca = t['CA'] is num && t['CA'] != 0 ? t['CA'] as num : 1;
+    set('CA', spec.scrambled ? ca : 0);
+    for (final k in const ['Lock', 'Skip', 'Hide']) {
+      set(k, 0);
+    }
+    if (!spec.isRadio && spec.vpid != null) {
+      set(
+          'VideoType',
+          switch (spec.video) {
+            VideoCodec.h264 => 'H264',
+            VideoCodec.hevc => 'H265',
+            _ => 'MPEG-2',
+          });
+    }
+    set('Provider', spec.provider);
+    final audioTemplate = t['Audio'] is List && (t['Audio'] as List).isNotEmpty && (t['Audio'] as List).first is Map
+        ? Map<String, dynamic>.from((t['Audio'] as List).first as Map)
+        : <String, dynamic>{'PID': 0, 'Type': 'MPEG-1', 'Lang': 'Undef', 'DolbyAC3': 0};
+    set('Audio', [
+      for (final a in spec.audio)
+        {
+          ...audioTemplate,
+          'PID': a.pid,
+          'Type': switch (a.codec) {
+            AudioCodec.aac => 'AAC',
+            AudioCodec.ac3 => 'AC3',
+            AudioCodec.eac3 => 'AC3P',
+            AudioCodec.mpeg => 'MPEG-1',
+          },
+          if (audioTemplate.containsKey('Lang')) 'Lang': a.language ?? 'Undef',
+          if (audioTemplate.containsKey('DolbyAC3'))
+            'DolbyAC3': a.codec == AudioCodec.ac3 || a.codec == AudioCodec.eac3 ? 1 : 0,
+        },
+    ]);
+    set('Sub', const <Object>[]);
+    return Channel(
+      originalIndex: -1,
+      name: spec.name,
+      vpid: vpid,
+      pcrPid: spec.pcrPid ?? vpid,
+      sid: spec.sid,
+      pmtPid: spec.pmtPid ?? 0,
+      tpId: tp.id,
+      isRadio: spec.isRadio,
+      rawRecord: Uint8List(0),
+      extraJson: obj,
+      scrambled: spec.scrambled,
+      hidden: obj['Hide'] is num ? false : null,
     );
   }
 

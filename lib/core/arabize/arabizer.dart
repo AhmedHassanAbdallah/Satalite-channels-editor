@@ -253,6 +253,18 @@ class Arabizer {
     );
   }
 
+  /// The Arabic name auto-arabize gives a channel called [name] from the
+  /// user's learned names and the dictionary only (no guessing), or null.
+  String? knownArabicName(String name, int maxLength, {Map<String, String> learnedNames = const {}}) {
+    String? learned(String n) {
+      final v = learnedNames[learnedKey(n)];
+      return v != null && v.length <= maxLength ? v : null;
+    }
+
+    final found = learned(name) ?? arabicNameFor(name, maxLength);
+    return found == null ? null : learned(found) ?? found;
+  }
+
   /// Key of [name] in the learned names: [ChannelNameDictionary.latinKey]
   /// for Latin names, `ar:` + [ChannelNameDictionary.arabicKey] for Arabic
   /// ones (so a dictionary name the user corrected is found again).

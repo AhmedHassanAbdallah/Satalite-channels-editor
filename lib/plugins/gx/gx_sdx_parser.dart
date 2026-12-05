@@ -272,8 +272,9 @@ class GxSdxParser implements ReceiverFormatPlugin {
       final subCount = data[offset + 6];
       final vpid = bd.getUint16(offset + 8, Endian.little);
       final pcrPid = bd.getUint16(offset + 10, Endian.little);
-      final sid = bd.getUint16(offset + 12, Endian.little);
-      final pmtPid = bd.getUint16(offset + 16, Endian.little);
+      // PMT at +12, SID at +16 (checked against KingOfSat on 9 ready lists).
+      final pmtPid = bd.getUint16(offset + 12, Endian.little);
+      final sid = bd.getUint16(offset + 16, Endian.little);
       final tpId = bd.getUint16(offset + 18, Endian.little);
       if (tpIds.isNotEmpty && !tpIds.contains(tpId)) {
         throw FormatException('خطأ في قناة GX #$i عند 0x${offset.toRadixString(16)}');
