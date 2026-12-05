@@ -275,7 +275,7 @@ class _SatellitesScreenState extends State<SatellitesScreen> {
                             if (canRename)
                               IconButton(
                                 tooltip: 'غيّر اسم القمر',
-                                icon: const Icon(Icons.edit, size: 20, color: AppTheme.violet),
+                                icon: const Icon(Icons.edit, size: 20, color: AppTheme.brand),
                                 onPressed: () => _rename(s),
                               ),
                           ],

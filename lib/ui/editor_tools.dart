@@ -57,9 +57,9 @@ const List<(String, List<_ToolInfo>)> _sections = [
     'الأسماء',
     [
       _ToolInfo(EditorTool.arabize, Icons.translate_rounded, 'تعريب تلقائي', 'الاسم الرسمي أو بالمعنى أو بالنطق',
-          AppTheme.violet),
+          AppTheme.brand),
       _ToolInfo(EditorTool.elongate, Icons.format_textdirection_r_to_l_rounded, 'مطّ الأسماء',
-          'كشيدة تملا الاسم: الجـــزيرة', AppTheme.pink),
+          'كشيدة تملا الاسم: الجـــزيرة', AppTheme.purple),
       _ToolInfo(EditorTool.removeElongation, Icons.short_text_rounded, 'شيل المطّ', 'يرجّع الأسماء من غير كشيدة',
           AppTheme.cyan),
       _ToolInfo(EditorTool.cleanNames, Icons.spellcheck_rounded, 'تظبيط الأسماء', 'مسافات وحروف غريبة وكابيتال',
@@ -72,9 +72,9 @@ const List<(String, List<_ToolInfo>)> _sections = [
       _ToolInfo(
           EditorTool.categories, Icons.category_rounded, 'حسب النوع', 'قرآن، أخبار، رياضة، أطفال…', AppTheme.amber),
       _ToolInfo(EditorTool.matchFile, Icons.compare_arrows_rounded, 'زي ملف تاني', 'خد ترتيب ملف من أي رسيفر',
-          AppTheme.violet),
+          AppTheme.brand),
       _ToolInfo(EditorTool.masterOrder, Icons.auto_fix_high_rounded, 'حسب قائمتي', 'القائمة الأساسية اللي جهزتها',
-          AppTheme.pink),
+          AppTheme.purple),
       _ToolInfo(EditorTool.satellites, Icons.satellite_alt_rounded, 'الأقمار', 'ترتيب وتسمية الأقمار', AppTheme.cyan),
       _ToolInfo(
           EditorTool.sortByName, Icons.sort_by_alpha_rounded, 'بالاسم', 'العربي أ ← ي وبعده A ← Z', AppTheme.green),
@@ -90,15 +90,15 @@ const List<(String, List<_ToolInfo>)> _sections = [
       _ToolInfo(
           EditorTool.merge, Icons.merge_rounded, 'دمج ملف تاني', 'ضيف القنوات الناقصة من غير تكرار', AppTheme.green),
       _ToolInfo(
-          EditorTool.duplicates, Icons.copy_all_rounded, 'حذف المكرّر', 'نفس القناة على نفس التردد', AppTheme.pink),
-      _ToolInfo(EditorTool.scrambled, Icons.lock_rounded, 'حذف المشفّر', 'القنوات اللي محتاجة كارت', AppTheme.violet),
+          EditorTool.duplicates, Icons.copy_all_rounded, 'حذف المكرّر', 'نفس القناة على نفس التردد', AppTheme.purple),
+      _ToolInfo(EditorTool.scrambled, Icons.lock_rounded, 'حذف المشفّر', 'القنوات اللي محتاجة كارت', AppTheme.brand),
       _ToolInfo(EditorTool.favorites, Icons.star_rounded, 'مفضلة تلقائية', 'كل قناة في مجموعة نوعها', AppTheme.amber),
       _ToolInfo(EditorTool.clearFavorites, Icons.star_border_rounded, 'إلغاء المفضلة', 'تفضّي كل مجموعات المفضلة',
           AppTheme.cyan),
       _ToolInfo(EditorTool.transponders, Icons.settings_input_antenna_rounded, 'ترددات ناقصة',
           'من الإنترنت أو تكتبها بنفسك', AppTheme.green),
       _ToolInfo(EditorTool.masterList, Icons.playlist_add_check_rounded, 'قائمتي الأساسية', 'جهّز ترتيبك المفضل',
-          AppTheme.violet),
+          AppTheme.brand),
       _ToolInfo(EditorTool.onlineData, Icons.cloud_sync_rounded, 'تحديث البيانات', 'أسماء عربية وترددات النايل سات',
           AppTheme.cyan),
       _ToolInfo(EditorTool.verifyExport, Icons.verified_rounded, 'افحص الملف', 'نقرا الملف المتصدّر تاني قبل الحفظ',
@@ -420,7 +420,7 @@ Future<bool?> askMatchFile(BuildContext context, ReceiverDatabase ref) {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
-        icon: const Icon(Icons.compare_arrows_rounded, color: AppTheme.violet, size: 40),
+        icon: const Icon(Icons.compare_arrows_rounded, color: AppTheme.brand, size: 40),
         title: const Text('رتّب زي الملف ده'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

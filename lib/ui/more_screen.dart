@@ -122,7 +122,7 @@ class _MoreScreenState extends State<MoreScreen> {
           ),
           _MoreTile(
             icon: Icons.manage_search_rounded,
-            color: AppTheme.violet,
+            color: AppTheme.brand,
             title: 'افحص نوع ملف',
             subtitle: 'اعرف الملف ده لأي جهاز ومدعوم ولا لأ',
             onTap: () => pickAndInspect(context),
@@ -136,7 +136,7 @@ class _MoreScreenState extends State<MoreScreen> {
           ),
           _MoreTile(
             icon: Icons.settings_input_antenna_rounded,
-            color: AppTheme.pink,
+            color: AppTheme.purple,
             title: 'ضبط الطبق',
             subtitle: 'اتجاه الطبق وزاوية الميل وميل الـ LNB، وتوجيه بالبوصلة',
             onTap: () => _push(const DishScreen()),
@@ -197,7 +197,7 @@ class _MoreScreenState extends State<MoreScreen> {
                 child: SwitchListTile(
                   contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                  secondary: const Icon(Icons.notifications_active_rounded, color: AppTheme.pink),
+                  secondary: const Icon(Icons.notifications_active_rounded, color: AppTheme.purple),
                   title: const Text('إشعار بالملفات الجديدة', style: TextStyle(fontWeight: FontWeight.w800)),
                   subtitle: Text(
                     DailyCheck.supported ? 'فحص مرة في اليوم، وإشعار لما يتضاف ملف جاهز جديد' : 'متاح على أندرويد بس',
@@ -259,7 +259,7 @@ class _MoreScreenState extends State<MoreScreen> {
           Card(
             child: ListTile(
               contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-              leading: const Icon(Icons.school_rounded, color: AppTheme.violet),
+              leading: const Icon(Icons.school_rounded, color: AppTheme.brand),
               title: const Text('أسماء اتعلمها التطبيق', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(
                 _learned == 0
@@ -299,7 +299,7 @@ class _MoreScreenState extends State<MoreScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(icon, color: AppTheme.violet, size: 22),
+                  Icon(icon, color: AppTheme.brand, size: 22),
                   const SizedBox(width: 10),
                   Expanded(child: Text(text, style: const TextStyle(height: 1.5))),
                 ],
@@ -309,13 +309,9 @@ class _MoreScreenState extends State<MoreScreen> {
           Center(
             child: Column(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(gradient: AppTheme.brandGradient, borderRadius: BorderRadius.circular(18)),
-                  child: const Icon(Icons.satellite_alt_rounded, color: Colors.white, size: 30),
-                ),
+                const BrandLogo(size: 84),
                 const SizedBox(height: 8),
-                const Text('سات ماستر', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                const Text('أرزقي سات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                 Text('محرّر قنوات الرسيفرات والشاشات', style: TextStyle(color: hint)),
               ],
             ),

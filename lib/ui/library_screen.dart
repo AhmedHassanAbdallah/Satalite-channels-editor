@@ -34,7 +34,7 @@ String _date(DateTime d) {
 (IconData, Color, String) _kind(String kind) => switch (kind) {
       'edited' => (Icons.edit_note_rounded, AppTheme.green, 'متعدّل'),
       'ready' => (Icons.cloud_done_rounded, AppTheme.cyan, 'جاهز'),
-      _ => (Icons.description_rounded, AppTheme.violet, 'أصلي'),
+      _ => (Icons.description_rounded, AppTheme.brand, 'أصلي'),
     };
 
 /// One saved file.
@@ -202,7 +202,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               child: Text(e.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             ),
             for (final (icon, color, label, action) in [
-              (Icons.edit_note_rounded, AppTheme.violet, 'افتحه وعدّل', () => openLibraryEntry(context, e)),
+              (Icons.edit_note_rounded, AppTheme.brand, 'افتحه وعدّل', () => openLibraryEntry(context, e)),
               (Icons.drive_file_rename_outline_rounded, AppTheme.cyan, 'غيّر الاسم', () => _rename(e)),
               (Icons.ios_share_rounded, AppTheme.green, 'شاركه أو احفظه', () => _share(e)),
               (Icons.delete_outline_rounded, AppTheme.rose, 'امسحه', () => _delete(e)),
@@ -319,10 +319,10 @@ class _Empty extends StatelessWidget {
               width: 96,
               height: 96,
               decoration: BoxDecoration(
-                color: AppTheme.violet.withValues(alpha: 0.1),
+                color: AppTheme.brand.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 48, color: AppTheme.violet),
+              child: Icon(icon, size: 48, color: AppTheme.brand),
             ),
             const SizedBox(height: 16),
             Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),

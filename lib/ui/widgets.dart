@@ -2,6 +2,24 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
+/// The أرزقي سات logo (`assets/brand/logo.png`, drawn by `tool/brand/logo.js`).
+class BrandLogo extends StatelessWidget {
+  final double size;
+
+  const BrandLogo({super.key, this.size = 56});
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      'assets/brand/logo.png',
+      width: size,
+      height: size,
+      filterQuality: FilterQuality.medium,
+      semanticLabel: 'أرزقي سات',
+    );
+  }
+}
+
 /// Colourful square action button used in the tools strip.
 class ToolTile extends StatelessWidget {
   final IconData icon;
@@ -119,7 +137,7 @@ class GradientCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.violet.withValues(alpha: 0.18),
+            color: AppTheme.brand.withValues(alpha: 0.18),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),

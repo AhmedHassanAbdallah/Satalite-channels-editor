@@ -186,7 +186,7 @@ class KosTransponder {
 class KingOfSat {
   static const String site = 'https://en.kingofsat.net/';
   static const Map<String, String> _headers = {
-    'User-Agent': 'Mozilla/5.0 (Linux; Android 14) SatMasterEditor',
+    'User-Agent': 'Mozilla/5.0 (Linux; Android 14) ArzoqiSat',
     'Accept-Language': 'en',
   };
 

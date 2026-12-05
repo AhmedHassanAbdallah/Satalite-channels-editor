@@ -123,7 +123,7 @@ Future<void> _openFlashDump(BuildContext context, String name, Uint8List bytes, 
   final go = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      icon: const Icon(Icons.memory_rounded, color: AppTheme.violet, size: 40),
+      icon: const Icon(Icons.memory_rounded, color: AppTheme.brand, size: 40),
       title: const Text('نسخة فلاش كاملة'),
       content: const Text(
         'الملف ده قراية كاملة لفلاش رسيفر صن بلص (فيها السوفت كله). '

@@ -380,7 +380,7 @@ class _DishScreenState extends State<DishScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.screen_rotation_alt_rounded, color: AppTheme.violet),
+                const Icon(Icons.screen_rotation_alt_rounded, color: AppTheme.brand),
                 const SizedBox(width: 8),
                 const Expanded(
                     child: Text('التوجيه بالموبايل', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),

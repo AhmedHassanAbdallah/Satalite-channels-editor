@@ -23,9 +23,9 @@ class LogoStore {
 }
 
 const List<Color> _palette = [
-  AppTheme.violet,
+  AppTheme.brand,
   AppTheme.cyan,
-  AppTheme.pink,
+  AppTheme.purple,
   AppTheme.amber,
   AppTheme.green,
   AppTheme.rose,

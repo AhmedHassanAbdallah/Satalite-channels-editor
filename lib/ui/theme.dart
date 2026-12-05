@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 
-/// Visual identity: Tajawal font, violet → cyan brand gradient, rounded cards.
+/// Visual identity of أرزقي سات (Arzoqi Sat): Tajawal font, purple →
+/// raspberry → tangerine brand gradient on night purple, rounded cards.
+/// The logo is drawn by `tool/brand/logo.js` with the same colours.
 class AppTheme {
-  static const Color violet = Color(0xFF7C3AED);
-  static const Color cyan = Color(0xFF06B6D4);
-  static const Color pink = Color(0xFFEC4899);
+  static const Color brand = Color(0xFFE11D74); // raspberry
+  static const Color purple = Color(0xFF7C3AED);
+  static const Color plum = Color(0xFF5B1AB8);
+  static const Color tangerine = Color(0xFFFF7A1A);
+  static const Color sun = Color(0xFFFFC83D);
+  static const Color night = Color(0xFF1C0A3E);
+  static const Color cyan = Color(0xFF0FB5C9);
   static const Color amber = Color(0xFFF59E0B);
   static const Color green = Color(0xFF10B981);
   static const Color rose = Color(0xFFF43F5E);
 
   static const LinearGradient brandGradient = LinearGradient(
-    colors: [violet, Color(0xFF4F46E5), cyan],
+    colors: [plum, brand, tangerine],
+    stops: [0, 0.6, 1],
     begin: AlignmentDirectional.topStart,
     end: AlignmentDirectional.bottomEnd,
   );
@@ -27,11 +34,13 @@ class AppTheme {
   static ThemeData _build(Brightness b) {
     final isDark = b == Brightness.dark;
     final scheme = ColorScheme.fromSeed(
-      seedColor: violet,
+      seedColor: brand,
       brightness: b,
-      primary: isDark ? const Color(0xFFA78BFA) : violet,
-      onPrimary: isDark ? const Color(0xFF1E0B4B) : Colors.white,
-      surface: isDark ? const Color(0xFF0F0D1A) : const Color(0xFFF7F5FF),
+      primary: isDark ? const Color(0xFFFF6FAE) : brand,
+      onPrimary: isDark ? const Color(0xFF3D0020) : Colors.white,
+      secondary: isDark ? const Color(0xFFFFA05C) : const Color(0xFFE8650A),
+      tertiary: isDark ? const Color(0xFFB794FF) : plum,
+      surface: isDark ? const Color(0xFF120A24) : const Color(0xFFFCF7FB),
     );
     final base = ThemeData(
       useMaterial3: true,
@@ -57,13 +66,13 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: isDark ? const Color(0xFF1A1730) : Colors.white,
+        color: isDark ? const Color(0xFF1E1236) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: radius),
         margin: EdgeInsets.zero,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? const Color(0xFF1A1730) : Colors.white,
+        fillColor: isDark ? const Color(0xFF1E1236) : Colors.white,
         border: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none),
         enabledBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none),
         focusedBorder: OutlineInputBorder(
@@ -110,7 +119,7 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         height: 68,
         elevation: 0,
-        backgroundColor: isDark ? const Color(0xFF15122A) : Colors.white,
+        backgroundColor: isDark ? const Color(0xFF180E2E) : Colors.white,
         indicatorColor: scheme.primary.withValues(alpha: isDark ? 0.28 : 0.14),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => TextStyle(

@@ -937,7 +937,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             ),
             const SizedBox(height: 8),
             ListTile(
-              leading: const Icon(Icons.edit_rounded, color: AppTheme.violet),
+              leading: const Icon(Icons.edit_rounded, color: AppTheme.brand),
               title: const Text('غيّر الاسم'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -1114,7 +1114,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             ? null
             : FloatingActionButton.extended(
                 onPressed: _openToolsHub,
-                backgroundColor: AppTheme.violet,
+                backgroundColor: AppTheme.brand,
                 foregroundColor: Colors.white,
                 icon: const Icon(Icons.auto_awesome_rounded),
                 label: const Text('الأدوات', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -1254,7 +1254,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                           ),
                           TextButton(
                             style: TextButton.styleFrom(
-                              foregroundColor: AppTheme.violet,
+                              foregroundColor: AppTheme.brand,
                               backgroundColor: Colors.white,
                               minimumSize: const Size(0, 34),
                               padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1280,13 +1280,13 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
         children: [
-          ToolTile(icon: Icons.translate_rounded, label: 'تعريب\nتلقائي', color: AppTheme.violet, onTap: _openArabize),
+          ToolTile(icon: Icons.translate_rounded, label: 'تعريب\nتلقائي', color: AppTheme.brand, onTap: _openArabize),
           ToolTile(
               icon: Icons.category_rounded, label: 'ترتيب\nحسب النوع', color: AppTheme.amber, onTap: _sortByCategory),
           ToolTile(
             icon: Icons.format_textdirection_r_to_l_rounded,
             label: 'مطّ\nالأسماء',
-            color: AppTheme.pink,
+            color: AppTheme.purple,
             onTap: () => _styleNames(NameStyle.elongate),
           ),
           ToolTile(

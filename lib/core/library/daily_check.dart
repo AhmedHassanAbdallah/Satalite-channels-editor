@@ -103,7 +103,7 @@ class DailyCheck {
           _channelId,
           'ملفات جاهزة جديدة',
           channelDescription: 'تنبيه مرة في اليوم لما يتضاف ملف قنوات جاهز',
-          color: Color(0xFF7C3AED),
+          color: Color(0xFFE11D74),
         ),
       ),
     );
