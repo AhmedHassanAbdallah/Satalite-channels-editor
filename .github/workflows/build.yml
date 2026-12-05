@@ -59,7 +59,9 @@ jobs:
           fi
           # Spaces and line breaks picked up while copying are dropped.
           if ! printf %s "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.keystore 2>/dev/null; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 is not the keystore (paste the whole contents of ANDROID_KEYSTORE_BASE64.txt, not the password)."
+            CLEAN=$(printf %s "$KEYSTORE_BASE64" | tr -d '[:space:]')
+            PREFIX=no; case "$CLEAN" in MII*) PREFIX=yes;; esac
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not the keystore: ${#CLEAN} characters, starts with MII: $PREFIX (the file has about 5700 and starts with MII; paste all of ANDROID_KEYSTORE_BASE64.txt, not the password)."
             exit 1
           fi
           if ! keytool -list -keystore android/app/release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null; then
