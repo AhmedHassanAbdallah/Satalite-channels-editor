@@ -3,11 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/arabize/arabizer.dart';
-import 'package:sat_master_editor/core/cleaner/channel_cleaner.dart';
-import 'package:sat_master_editor/core/codecs/arabic_codecs.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/plugins/chmax/chmax_chl_parser.dart';
+import 'package:arzoqi_sat/core/arabize/arabizer.dart';
+import 'package:arzoqi_sat/core/cleaner/channel_cleaner.dart';
+import 'package:arzoqi_sat/core/codecs/arabic_codecs.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/plugins/chmax/chmax_chl_parser.dart';
 
 Map<String, dynamic> _asset(String name) =>
     jsonDecode(File('assets/data/$name').readAsStringSync()) as Map<String, dynamic>;

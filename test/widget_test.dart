@@ -2,11 +2,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/main.dart';
-import 'package:sat_master_editor/plugins/chmax/chmax_chl_parser.dart';
-import 'package:sat_master_editor/ui/channel_editor_screen.dart';
-import 'package:sat_master_editor/ui/theme.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/main.dart';
+import 'package:arzoqi_sat/plugins/chmax/chmax_chl_parser.dart';
+import 'package:arzoqi_sat/ui/channel_editor_screen.dart';
+import 'package:arzoqi_sat/ui/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 ReceiverDatabase _db(List<String> names) => ReceiverDatabase(

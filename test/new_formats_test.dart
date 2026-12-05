@@ -4,13 +4,13 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/plugins/hisilicon/hisilicon_xml_parser.dart';
-import 'package:sat_master_editor/plugins/registry.dart';
-import 'package:sat_master_editor/plugins/sqlite_bytes.dart';
-import 'package:sat_master_editor/plugins/tv/lg_tll_parser.dart';
-import 'package:sat_master_editor/plugins/tv/samsung_zip_parser.dart';
-import 'package:sat_master_editor/plugins/twin/twin_db_parser.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/plugins/hisilicon/hisilicon_xml_parser.dart';
+import 'package:arzoqi_sat/plugins/registry.dart';
+import 'package:arzoqi_sat/plugins/sqlite_bytes.dart';
+import 'package:arzoqi_sat/plugins/tv/lg_tll_parser.dart';
+import 'package:arzoqi_sat/plugins/tv/samsung_zip_parser.dart';
+import 'package:arzoqi_sat/plugins/twin/twin_db_parser.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 Uint8List _sqlite(void Function(Database db) build) {

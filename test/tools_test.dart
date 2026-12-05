@@ -1,14 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/arabize/arabizer.dart';
-import 'package:sat_master_editor/core/categories/channel_categories.dart';
-import 'package:sat_master_editor/core/codecs/arabic_codecs.dart';
-import 'package:sat_master_editor/core/engine/list_matcher.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/core/names/name_styler.dart';
-import 'package:sat_master_editor/core/sync/transponder_tables.dart';
-import 'package:sat_master_editor/plugins/sunplus/sunplus_db15s_parser.dart';
+import 'package:arzoqi_sat/core/arabize/arabizer.dart';
+import 'package:arzoqi_sat/core/categories/channel_categories.dart';
+import 'package:arzoqi_sat/core/codecs/arabic_codecs.dart';
+import 'package:arzoqi_sat/core/engine/list_matcher.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/core/names/name_styler.dart';
+import 'package:arzoqi_sat/core/sync/transponder_tables.dart';
+import 'package:arzoqi_sat/plugins/sunplus/sunplus_db15s_parser.dart';
 
 /// Standard 36/36/92 db15 file with the given channels (name, tp, sid).
 Uint8List _db15(List<(String, int, int)> channels, {List<int> freqs = const [11747, 12034]}) {

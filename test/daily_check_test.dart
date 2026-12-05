@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/library/daily_check.dart';
-import 'package:sat_master_editor/core/library/ready_files.dart';
+import 'package:arzoqi_sat/core/library/daily_check.dart';
+import 'package:arzoqi_sat/core/library/ready_files.dart';
 
 ReadyFile _f(String name, String sha) =>
     ReadyFile(path: 'g/$name.bin', title: name, group: 'g', size: 1, updated: '', sha: sha);

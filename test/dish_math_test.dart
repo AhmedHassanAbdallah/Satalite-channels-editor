@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/dish/dish_math.dart';
+import 'package:arzoqi_sat/core/dish/dish_math.dart';
 
 void main() {
   test('Cairo to Nilesat 7°W', () {

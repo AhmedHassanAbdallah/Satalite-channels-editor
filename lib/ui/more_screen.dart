@@ -45,6 +45,10 @@ class _MoreScreenState extends State<MoreScreen> {
   void _push(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
   Future<void> _checkUpdate() async {
+    if (AppUpdate.fromPlayStore) {
+      await launchUrl(Uri.parse(AppUpdate.playStoreUrl), mode: LaunchMode.externalApplication);
+      return;
+    }
     setState(() => _checkingUpdate = true);
     try {
       final r = await AppUpdate.latest();
@@ -278,7 +282,11 @@ class _MoreScreenState extends State<MoreScreen> {
               leading: const Icon(Icons.system_update_rounded, color: AppTheme.green),
               title: const Text('البحث عن تحديث للتطبيق', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(
-                AppUpdate.currentBuild > 0 ? 'نسختك: بناء ${AppUpdate.currentBuild}' : 'آخر نسخة من صفحة الإصدارات',
+                AppUpdate.fromPlayStore
+                    ? 'من صفحة التطبيق على جوجل بلاي'
+                    : AppUpdate.currentBuild > 0
+                        ? 'نسختك: بناء ${AppUpdate.currentBuild}'
+                        : 'آخر نسخة من صفحة الإصدارات',
                 style: TextStyle(color: hint, fontSize: 12.5),
               ),
               trailing: _checkingUpdate

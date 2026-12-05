@@ -2,10 +2,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/arabize/arabizer.dart';
-import 'package:sat_master_editor/core/library/file_library.dart';
-import 'package:sat_master_editor/core/library/ready_files.dart';
-import 'package:sat_master_editor/core/logos/channel_logos.dart';
+import 'package:arzoqi_sat/core/arabize/arabizer.dart';
+import 'package:arzoqi_sat/core/library/file_library.dart';
+import 'package:arzoqi_sat/core/library/ready_files.dart';
+import 'package:arzoqi_sat/core/logos/channel_logos.dart';
 
 void main() {
   test('My files: save once per content, rename, read and delete', () async {

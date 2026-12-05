@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 Write-Host ">>> Initializing Flutter Android/iOS platform folders..."
-flutter create --org com.satmaster --project-name sat_master_editor --platforms=android,ios .
+flutter create --org com.arzoqi --project-name arzoqi_sat --platforms=android,ios .
 Write-Host ">>> Fetching dependencies..."
 flutter pub get
 Write-Host ">>> Running static analyzer..."

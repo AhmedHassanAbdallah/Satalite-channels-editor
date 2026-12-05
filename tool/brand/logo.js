@@ -108,7 +108,23 @@ function svg(kind, size) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">${defs}${body}</svg>`;
 }
 
-module.exports = { svg, C, FONT };
+// Google Play feature graphic, 1024 x 500.
+function feature() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">${defs}
+  <rect width="1024" height="500" fill="url(#bg)"/><rect width="1024" height="500" fill="url(#glow)"/><rect width="1024" height="500" fill="url(#glow2)"/>
+  <g transform="translate(36 92) scale(0.6)">${mark()}</g>
+  <g filter="url(#shadow)" font-family="Taj" fill="#fff" text-anchor="start" direction="rtl">
+    <text x="975" y="200" font-size="92">أرزقي سات</text>
+    <text x="975" y="268" font-size="36" fill="#FFE3F0">رتّب قنواتك وعرّبها في دقايق</text>
+  </g>
+  <g transform="translate(975 310)">
+    <rect x="-400" y="0" width="400" height="60" rx="30" fill="url(#hot)"/>
+    <text x="-200" y="41" font-family="Taj" font-size="27" fill="#fff" text-anchor="middle" direction="rtl">رسيفرات وشاشات · نايل سات</text>
+  </g>
+</svg>`;
+}
+
+module.exports = { svg, feature, C, FONT };
 
 if (require.main === module) {
   const { chromium } = require('playwright');
@@ -125,6 +141,11 @@ if (require.main === module) {
       await page.screenshot({ path: `${out}/${kind}.png`, omitBackground: true, clip: { x: 0, y: 0, width: 1024, height: 1024 } });
       require('fs').writeFileSync(`${out}/${kind}.svg`, svg(kind, 1024));
     }
+    await page.setViewportSize({ width: 1024, height: 500 });
+    await page.setContent(`<html><head><style>@font-face{font-family:Taj;src:url('${FONT}')}html,body{margin:0}</style></head><body>${feature()}</body></html>`);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${out}/feature.png`, clip: { x: 0, y: 0, width: 1024, height: 500 } });
     await browser.close();
   })();
 }

@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/codecs/arabic_codecs.dart';
-import 'package:sat_master_editor/core/engine/master_list_engine.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/plugins/chmax/chmax_chl_parser.dart';
+import 'package:arzoqi_sat/core/codecs/arabic_codecs.dart';
+import 'package:arzoqi_sat/core/engine/master_list_engine.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/plugins/chmax/chmax_chl_parser.dart';
 
 void main() {
   group('Arabic Codecs', () {

@@ -6,7 +6,7 @@
 
 ## التحميل
 آخر نسخة على طول (افتح اللينك من الموبايل):
-**https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest/download/sat-master-editor.apk**
+**https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest/download/arzoqi-sat.apk**
 
 كل النسخ: [صفحة Releases](https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases). كل تعديل بيتدمج في الفرع الرئيسي بيعمل نسخة جديدة لوحده.
 
@@ -78,7 +78,7 @@
 
 ## البناء
 - كل رفع على GitHub بيعمل فحص واختبارات وملف APK (تبويب **Actions** ← **Build APK** ← **Artifacts**)، وأي رفع على الفرع الرئيسي بينزل كمان على صفحة **Releases**.
-- **مفتاح توقيع ثابت (اختياري):** لو ضفت الـ secrets `ANDROID_KEYSTORE_BASE64` و `ANDROID_KEYSTORE_PASSWORD` (الاسم المستعار `satmaster`) في إعدادات الريبو، كل نسخة جديدة هتتثبّت فوق القديمة من غير ما تمسحها.
+- **مفتاح التوقيع وجوجل بلاي:** بعد ما تضيف الـ secrets `ANDROID_KEYSTORE_BASE64` و `ANDROID_KEYSTORE_PASSWORD` (الاسم المستعار `arzoqi`)، كل نسخة بتتثبّت فوق اللي قبلها، وكل release فيها كمان `arzoqi-sat-play.aab` لجوجل بلاي. الخطوات كلها في [store/PUBLISHING.md](store/PUBLISHING.md)، وصفحة المتجر في `store/play/`.
 - محلياً:
 ```bash
 flutter pub get

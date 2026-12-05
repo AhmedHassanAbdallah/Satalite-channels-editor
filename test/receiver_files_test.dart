@@ -3,11 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/library/receiver_catalog.dart';
-import 'package:sat_master_editor/core/tools/export_check.dart';
-import 'package:sat_master_editor/core/tools/list_tools.dart';
-import 'package:sat_master_editor/plugins/registry.dart';
-import 'package:sat_master_editor/plugins/sunplus/sunplus_flash_dump.dart';
+import 'package:arzoqi_sat/core/library/receiver_catalog.dart';
+import 'package:arzoqi_sat/core/tools/export_check.dart';
+import 'package:arzoqi_sat/core/tools/list_tools.dart';
+import 'package:arzoqi_sat/plugins/registry.dart';
+import 'package:arzoqi_sat/plugins/sunplus/sunplus_flash_dump.dart';
 
 /// Every file of receiver_files/ is checked with the app's own parsers: the
 /// catalog must say truly whether the app can edit it, and an editable file

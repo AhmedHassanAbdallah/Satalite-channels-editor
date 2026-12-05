@@ -1,4 +1,4 @@
-package com.satmaster.sat_master_editor
+package com.arzoqi.sat
 
 import io.flutter.embedding.android.FlutterActivity
 

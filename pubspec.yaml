@@ -1,7 +1,7 @@
-name: sat_master_editor
+name: arzoqi_sat
 description: Universal Satellite Receiver Channel List Editor + Persistent Master List + Cloud Nilesat Sync
 publish_to: 'none'
-version: 0.5.0+1
+version: 1.0.0+1
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

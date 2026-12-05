@@ -2,7 +2,7 @@
 """
 Daily automated Nilesat 7.0W transponder feed generator.
 Pulls the latest OpenPLi satellites.xml and builds a compact JSON feed
-for the Flutter Sat Master Editor app (zero server cost via GitHub Pages).
+for the Flutter Arzoqi Sat app (zero server cost via GitHub Pages).
 """
 import datetime
 import json
@@ -21,7 +21,7 @@ FEC_MAP = {
 }
 
 def main():
-    req = urllib.request.Request(SAT_XML_URL, headers={"User-Agent": "SatMasterFeedBot/1.0"})
+    req = urllib.request.Request(SAT_XML_URL, headers={"User-Agent": "ArzoqiSatFeedBot/1.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         xml_bytes = resp.read()
 

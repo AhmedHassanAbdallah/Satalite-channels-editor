@@ -2,16 +2,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sat_master_editor/core/arabize/arabizer.dart';
-import 'package:sat_master_editor/core/arabize/transliterator.dart';
-import 'package:sat_master_editor/core/codecs/arabic_codecs.dart';
-import 'package:sat_master_editor/core/codecs/text_field.dart';
-import 'package:sat_master_editor/core/models/receiver_database.dart';
-import 'package:sat_master_editor/core/satellites/satellite_groups.dart';
-import 'package:sat_master_editor/core/sync/cloud_frequency_sync.dart';
-import 'package:sat_master_editor/plugins/gx/gx_sdx_parser.dart';
-import 'package:sat_master_editor/plugins/sunplus/sunplus_sipdb_parser.dart';
-import 'package:sat_master_editor/ui/satellites_screen.dart';
+import 'package:arzoqi_sat/core/arabize/arabizer.dart';
+import 'package:arzoqi_sat/core/arabize/transliterator.dart';
+import 'package:arzoqi_sat/core/codecs/arabic_codecs.dart';
+import 'package:arzoqi_sat/core/codecs/text_field.dart';
+import 'package:arzoqi_sat/core/models/receiver_database.dart';
+import 'package:arzoqi_sat/core/satellites/satellite_groups.dart';
+import 'package:arzoqi_sat/core/sync/cloud_frequency_sync.dart';
+import 'package:arzoqi_sat/plugins/gx/gx_sdx_parser.dart';
+import 'package:arzoqi_sat/plugins/sunplus/sunplus_sipdb_parser.dart';
+import 'package:arzoqi_sat/ui/satellites_screen.dart';
 
 /// Synthetic GX file: [sats] (28 B records), one transponder per satellite,
 /// one TV channel per transponder.
