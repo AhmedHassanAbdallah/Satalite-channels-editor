@@ -64,9 +64,16 @@ jobs:
             echo "::error::ANDROID_KEYSTORE_BASE64 is not the keystore: ${#CLEAN} characters, starts with MII: $PREFIX (the file has about 5700 and starts with MII; paste all of ANDROID_KEYSTORE_BASE64.txt, not the password)."
             exit 1
           fi
-          if ! keytool -list -keystore android/app/release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null; then
-            echo "::error::The keystore did not open with ANDROID_KEYSTORE_PASSWORD and alias $KEY_ALIAS."
+          KEYSTORE_PASSWORD=$(printf %s "$KEYSTORE_PASSWORD" | tr -d '[:space:]')
+          SIZE=$(stat -c %s android/app/release.keystore)
+          if ! OUT=$(keytool -list -keystore android/app/release.keystore -storepass "$KEYSTORE_PASSWORD" 2>&1); then
+            echo "::error::The keystore ($SIZE bytes) did not open with ANDROID_KEYSTORE_PASSWORD (${#KEYSTORE_PASSWORD} characters): $(echo "$OUT" | grep -i 'error' | head -1). The two secrets must come from the same pair of files."
             exit 1
+          fi
+          # The alias the keystore really has (keys made earlier may use another one).
+          if ! echo "$OUT" | grep -qi "^$KEY_ALIAS,"; then
+            KEY_ALIAS=$(echo "$OUT" | grep -i 'PrivateKeyEntry' | head -1 | cut -d, -f1)
+            echo "Using the keystore's alias: $KEY_ALIAS"
           fi
           {
             echo "storeFile=release.keystore"
