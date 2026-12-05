@@ -165,10 +165,12 @@ Future<void> pickAndInspect(BuildContext context) async {
   String? match;
   try {
     final sha = sha256.convert(picked.$2).toString();
-    final files = await ReadyFilesCatalog().fetch().timeout(const Duration(seconds: 8));
+    final files = await ReadyFilesCatalog.fetchAll().timeout(const Duration(seconds: 10));
     for (final f in files) {
       if (f.sha == sha) {
-        match = 'الملف ده نفس ملف «${f.title}» من «ملفات جاهزة»، مجموعة: ${f.group}';
+        match = f.path.startsWith('receiver_files/')
+            ? 'الملف ده نفس ملف «${f.title}» من «ملفات جاهزة» لريسيفر ${f.group}'
+            : 'الملف ده نفس ملف «${f.title}» من «ملفات جاهزة»، مجموعة: ${f.group}';
         break;
       }
     }

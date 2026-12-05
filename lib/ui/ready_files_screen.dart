@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../core/library/ready_files.dart';
+import '../core/library/receiver_catalog.dart';
 import 'file_opener.dart';
 import 'library_screen.dart';
+import 'receivers_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Ready channel files published with the app (ready_files/ in the
-/// repository): download, keep in "My files" and open.
+/// Ready channel files published with the app: the receiver catalog
+/// (receiver_files/, by receiver model) and our own groups (ready_files/).
+/// Download, keep in "My files" and open.
 class ReadyFilesScreen extends StatefulWidget {
   const ReadyFilesScreen({super.key});
 
@@ -17,7 +20,10 @@ class ReadyFilesScreen extends StatefulWidget {
 
 class _ReadyFilesScreenState extends State<ReadyFilesScreen> {
   final _catalog = ReadyFilesCatalog();
+  final _receiverCatalog = ReceiverCatalog();
   List<ReadyFile>? _files;
+  ReceiverCatalogData _receivers = ReceiverCatalogData.empty;
+  bool _byReceiver = true;
   Set<String> _new = {};
   bool _loading = false;
   String? _error;
@@ -35,12 +41,19 @@ class _ReadyFilesScreenState extends State<ReadyFilesScreen> {
       _error = null;
     });
     try {
-      final files = await _catalog.fetch();
-      final fresh = await ReadyFilesCatalog.newKeys(files);
-      await ReadyFilesCatalog.markSeen(files);
+      final (files, receivers) = await (
+        _catalog.fetch().then<List<ReadyFile>?>((f) => f, onError: (_) => null),
+        _receiverCatalog.fetch().then<ReceiverCatalogData?>((r) => r, onError: (_) => null),
+      ).wait;
+      if (files == null && receivers == null) throw StateError('offline');
+      final all = [...?files, ...?receivers?.asReadyFiles()];
+      final fresh = await ReadyFilesCatalog.newKeys(all);
+      await ReadyFilesCatalog.markSeen(all);
       if (mounted) {
         setState(() {
-          _files = files;
+          _files = files ?? _files ?? const [];
+          _receivers = receivers ?? _receivers;
+          if (_receivers.receivers.isEmpty) _byReceiver = false;
           _new = fresh;
         });
       }
@@ -64,6 +77,39 @@ class _ReadyFilesScreenState extends State<ReadyFilesScreen> {
       if (mounted) setState(() => _downloading = null);
     }
   }
+
+  /// The view switch and the "new files" banner.
+  List<Widget> _header() => [
+        if (_receivers.receivers.isNotEmpty && (_files ?? const []).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, icon: Icon(Icons.router_rounded), label: Text('حسب الريسيفر')),
+                ButtonSegment(value: false, icon: Icon(Icons.folder_copy_rounded), label: Text('مجموعات الملفات')),
+              ],
+              selected: {_byReceiver},
+              onSelectionChanged: (v) => setState(() => _byReceiver = v.first),
+            ),
+          ),
+        if (_new.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: GradientCard(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  const Icon(Icons.new_releases_rounded, color: Colors.white),
+                  const SizedBox(width: 10),
+                  Text(
+                    '${_new.length} ملف جديد أو متحدّث',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +140,7 @@ class _ReadyFilesScreenState extends State<ReadyFilesScreen> {
                     ),
                   ),
                 )
-              : (files ?? const []).isEmpty
+              : (files ?? const []).isEmpty && _receivers.receivers.isEmpty
                   ? const Center(
                       child: EmptyState(
                         icon: Icons.inventory_2_rounded,
@@ -105,43 +151,37 @@ class _ReadyFilesScreenState extends State<ReadyFilesScreen> {
                     )
                   : RefreshIndicator(
                       onRefresh: _load,
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                        children: [
-                          if (_new.isNotEmpty)
-                            GradientCard(
-                              padding: const EdgeInsets.all(14),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.new_releases_rounded, color: Colors.white),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    '${_new.length} ملف جديد أو متحدّث',
-                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-                                  ),
+                      child: _byReceiver
+                          ? ReceiversBrowser(
+                              data: _receivers,
+                              catalog: _receiverCatalog,
+                              newKeys: _new,
+                              header: _header(),
+                            )
+                          : ListView(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                              children: [
+                                ..._header(),
+                                for (final MapEntry(key: group, value: list) in groups.entries) ...[
+                                  SectionTitle(group),
+                                  if (list.any((f) => f.isImage))
+                                    _Photos(photos: [
+                                      for (final f in list)
+                                        if (f.isImage) f
+                                    ]),
+                                  for (final f in list.where((f) => !f.isImage))
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: _ReadyTile(
+                                        file: f,
+                                        isNew: _new.contains(f.key),
+                                        busy: _downloading == f.key,
+                                        onTap: _downloading == null ? () => _open(f) : null,
+                                      ),
+                                    ),
                                 ],
-                              ),
+                              ],
                             ),
-                          for (final MapEntry(key: group, value: list) in groups.entries) ...[
-                            SectionTitle(group),
-                            if (list.any((f) => f.isImage))
-                              _Photos(photos: [
-                                for (final f in list)
-                                  if (f.isImage) f
-                              ]),
-                            for (final f in list.where((f) => !f.isImage))
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: _ReadyTile(
-                                  file: f,
-                                  isNew: _new.contains(f.key),
-                                  busy: _downloading == f.key,
-                                  onTap: _downloading == null ? () => _open(f) : null,
-                                ),
-                              ),
-                          ],
-                        ],
-                      ),
                     ),
     );
   }
