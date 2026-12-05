@@ -106,8 +106,23 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
       tvChannels: tvChannels,
       radioChannels: radioChannels,
       rawTailSection: Uint8List(0),
-      formatMeta: {'metaObjects': preservedMetaObjects},
+      formatMeta: {
+        'metaObjects': preservedMetaObjects,
+        // Some files number channels with gaps or carry other counts in the
+        // index object; an unchanged list keeps them as they are.
+        'counts': [satellites.length, transponders.length, tvChannels.length, radioChannels.length],
+        'tvOrder': [for (final c in tvChannels) c.originalIndex],
+        'radioOrder': [for (final c in radioChannels) c.originalIndex],
+      },
     );
+  }
+
+  static bool _sameOrder(List<Channel> list, Object? original) {
+    if (original is! List<int> || original.length != list.length) return false;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].originalIndex != original[i]) return false;
+    }
+    return true;
   }
 
   @override
@@ -115,14 +130,13 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
     final buf = StringBuffer();
     final metaObjects = (db.formatMeta['metaObjects'] as List<Map<String, dynamic>>?) ?? [];
 
+    final counts = [db.satellites.length, db.transponders.length, db.tvChannels.length, db.radioChannels.length];
+    final original = db.formatMeta['counts'];
+    final countsChanged = original is! List<int> || !_sameInts(original, counts);
     for (final obj in metaObjects) {
       if (obj['Type'] == 'index') {
-        _write(buf, obj, {
-          'Sat': db.satellites.length,
-          'TP': db.transponders.length,
-          'ChTV': db.tvChannels.length,
-          'CHRadio': db.radioChannels.length,
-        });
+        _write(buf, obj,
+            countsChanged ? {'Sat': counts[0], 'TP': counts[1], 'ChTV': counts[2], 'CHRadio': counts[3]} : const {});
       } else {
         _write(buf, obj, const {});
       }
@@ -134,17 +148,26 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat {
     for (final t in db.transponders) {
       _write(buf, t.extraJson ?? {}, const {});
     }
-    for (final list in [db.tvChannels, db.radioChannels]) {
+    for (final (list, order) in [(db.tvChannels, 'tvOrder'), (db.radioChannels, 'radioOrder')]) {
+      final keepIndex = _sameOrder(list, db.formatMeta[order]);
       for (int i = 0; i < list.length; i++) {
         final ch = list[i];
         final obj = ch.extraJson ?? {};
         final hide =
             ch.hidden == null || (obj['Hide'] is num && (obj['Hide'] != 0) == ch.hidden) ? null : (ch.hidden! ? 1 : 0);
-        _write(buf, obj, {'Index': i, 'Name': ch.name, if (hide != null) 'Hide': hide});
+        _write(buf, obj, {if (!keepIndex) 'Index': i, 'Name': ch.name, if (hide != null) 'Hide': hide});
       }
     }
 
     return Uint8List.fromList(utf8.encode(buf.toString()));
+  }
+
+  static bool _sameInts(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   @override
