@@ -92,3 +92,6 @@ flutter build apk --debug
 ```bash
 node tool/brand/logo.js /tmp/brand && python3 tool/brand/export_icons.py /tmp/brand
 ```
+
+## الحقوق
+© 2026 أرزقي سات، كل الحقوق محفوظة. الكود منشور للاطلاع بس، والتفاصيل في [LICENSE](LICENSE).
