@@ -15,8 +15,10 @@ import '../../core/models/receiver_database.dart';
 ///   `flags & 7` (100); polarity bit `0x20` or `0x08`; satellite index
 ///   `(flags >> 12) | (idField & 0x0F) << 4` or `flags >> 10`; transponder id
 ///   `idField >> 4` or `idField >> 2`.
-/// - channels: 35-byte header (6605) or 36-byte header (100); chip 100 adds 4
-///   bytes after the tracks when bit `0x40` of header byte `0x17` is set.
+/// - channels: 35 or 42-byte header (6605) or 36-byte header (100); chip 100
+///   adds 4 bytes after the tracks when bit `0x40` of header byte `0x17` is
+///   set, the 42-byte header when bit `0x40` of byte `0x1B` is set (checked
+///   on 8 real H8/H9/H10 lists with ~1100 such channels each).
 typedef _GxChannels = (List<Channel>, List<Channel>, int);
 
 class GxSdxParser implements ReceiverFormatPlugin {
@@ -279,8 +281,10 @@ class GxSdxParser implements ReceiverFormatPlugin {
 
       final nameStart = offset + headerSize;
       final tracksStart = nameStart + _align4(nameLen);
-      // Tracks, plus chip 100's optional 4 bytes (kept with the tracks).
-      final tracksLen = (audioCount + subCount) * 8 + (chip100 && (rawHeader[0x17] & 0x40) != 0 ? 4 : 0);
+      // Tracks, plus 4 optional bytes (kept with the tracks): chip 100 when
+      // header byte 0x17 has 0x40, the 42-byte header when byte 0x1B has it.
+      final extra = chip100 ? (rawHeader[0x17] & 0x40) != 0 : headerSize == 42 && (rawHeader[0x1B] & 0x40) != 0;
+      final tracksLen = (audioCount + subCount) * 8 + (extra ? 4 : 0);
       if (tracksStart + tracksLen > data.length) {
         throw FormatException('خطأ في قناة GX #$i عند 0x${offset.toRadixString(16)}');
       }

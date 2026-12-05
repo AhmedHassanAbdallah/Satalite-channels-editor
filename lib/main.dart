@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/library/daily_check.dart';
+import 'core/library/receiver_catalog.dart';
 import 'core/settings/app_settings.dart';
 import 'ui/app_shell.dart';
 import 'ui/theme.dart';
@@ -9,6 +10,7 @@ import 'ui/theme.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   DailyCheck.start();
+  ReceiverCatalogNotice.check();
   AppSettings.loadThemeMode();
   runApp(const SatMasterEditorApp());
 }

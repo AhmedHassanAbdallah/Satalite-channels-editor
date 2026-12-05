@@ -774,12 +774,22 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       ),
     );
     if (updated != null && updated.isNotEmpty && updated != ch.name) {
-      LearnedNames.instance.learn(ch.name, updated);
+      _learnRename(ch.name, updated);
       setState(() {
         ch.name = updated;
         _dirty = true;
       });
     }
+  }
+
+  /// The user's name becomes the first choice of auto-arabize, also for the
+  /// names the dictionary would have given this channel.
+  Future<void> _learnRename(String oldName, String newName) async {
+    ChannelNameDictionary? dict;
+    try {
+      dict = await AppDataService.loadDictionary();
+    } catch (_) {}
+    LearnedNames.instance.learn(oldName, newName, dictionary: dict);
   }
 
   void _deleteChannel(Channel ch) {

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sat_master_editor/core/arabize/arabizer.dart';
 import 'package:sat_master_editor/core/cleaner/channel_cleaner.dart';
 import 'package:sat_master_editor/core/models/receiver_database.dart';
+import 'package:sat_master_editor/core/tools/learned_names.dart';
 import 'package:sat_master_editor/core/tools/list_tools.dart';
 import 'package:sat_master_editor/core/tools/monthly_update.dart';
 
@@ -89,6 +90,61 @@ void main() {
     );
     expect(r.proposals.single.newName, 'كوكي كيدز');
     expect(r.proposals.single.source, ArabizeSource.learned);
+  });
+
+  test('a rename by hand wins over the dictionary for Latin and Arabic names', () {
+    final dict = ChannelNameDictionary.fromJson({
+      'channels': [
+        {
+          'en': ['Al Jazeera', 'Aljazeera'],
+          'ar': ['الجزيرة', 'الجزيرة الإخبارية'],
+        },
+        {
+          'en': ['Koky'],
+          'ar': ['كوكي'],
+        },
+      ]
+    });
+    // The user renamed the dictionary's Arabic name in one file ...
+    final learned = {
+      for (final k in LearnedNames.learnKeys('الجزيرة الإخبارية', 'قناة الجزيرة', dictionary: dict)) k: 'قناة الجزيرة',
+      // ... and a Latin name in another.
+      for (final k in LearnedNames.learnKeys('Koky', 'كوكي كيدز', dictionary: dict)) k: 'كوكي كيدز',
+    };
+    expect(LearnedNames.learnKeys('Koky', 'Koky Kids'), isEmpty, reason: 'only Arabic names are learned');
+
+    final db = _db([
+      _ch('Aljazeera'), // another spelling: dictionary → the user's name
+      _ch('الجزيرة الاخباريه'), // the old Arabic name in another file
+      _ch('قناة الجزيرة'), // already the user's name: left alone
+      _ch('كوكي'), // the dictionary's name for Koky
+      _ch('KOKY'),
+    ]);
+    final r = Arabizer(dict).propose(db: db, maxLength: 20, learnedNames: learned);
+    expect({
+      for (final p in r.proposals) p.oldName: p.newName
+    }, {
+      'Aljazeera': 'قناة الجزيرة',
+      'الجزيرة الاخباريه': 'قناة الجزيرة',
+      'كوكي': 'كوكي كيدز',
+      'KOKY': 'كوكي كيدز',
+    });
+    expect(r.proposals.every((p) => p.source == ArabizeSource.learned), isTrue);
+    expect(r.unchanged, 1);
+  });
+
+  test('arabize keeps tatweel the user added to a dictionary name', () {
+    final dict = ChannelNameDictionary.fromJson({
+      'channels': [
+        {
+          'en': ['Al Jazeera'],
+          'ar': ['الجزيرة'],
+        }
+      ]
+    });
+    final r = Arabizer(dict).propose(db: _db([_ch('الجـــزيرة')]), maxLength: 20);
+    expect(r.proposals, isEmpty);
+    expect(r.unchanged, 1);
   });
 
   test('monthly routine: remove, arabize from the dictionary only, sort', () {

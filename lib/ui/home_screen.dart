@@ -66,7 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: Icons.cloud_download_rounded,
                 color: AppTheme.cyan,
                 title: 'ملفات جاهزة',
-                subtitle: 'مترتّبة ومعرّبة',
+                subtitle: 'لكل موديل ريسيفر',
                 onTap: () => widget.onGoToTab(2),
               ),
             ),

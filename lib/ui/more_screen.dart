@@ -84,8 +84,8 @@ class _MoreScreenState extends State<MoreScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('الأسماء اللي اتعلمها التطبيق'),
-        content: Text('لما بتغيّر اسم قناة إنجليزي لاسم عربي بإيدك، التطبيق بيفتكره ويستخدمه الأول في التعريب '
-            'التلقائي لأي ملف بعد كده. فيه دلوقتي $_learned اسم. تمسحهم؟'),
+        content: Text('لما بتغيّر اسم قناة لاسم عربي بإيدك (من إنجليزي أو من اسم عربي تاني)، التطبيق بيعتمده '
+            'ويستخدمه الأول في التعريب التلقائي لأي ملف بعد كده، قبل القاموس. فيه دلوقتي $_learned اسم. تمسحهم؟'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('سيبهم')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('امسحهم')),
@@ -263,7 +263,7 @@ class _MoreScreenState extends State<MoreScreen> {
               title: const Text('أسماء اتعلمها التطبيق', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(
                 _learned == 0
-                    ? 'لما تغيّر اسم إنجليزي لعربي بإيدك، التعريب بيستخدمه بعد كده'
+                    ? 'أي اسم عربي تكتبه بإيدك بيتعتمد ويسبق القاموس في التعريب'
                     : '$_learned اسم بيتستخدموا الأول في التعريب التلقائي',
                 style: TextStyle(color: hint, fontSize: 12.5),
               ),

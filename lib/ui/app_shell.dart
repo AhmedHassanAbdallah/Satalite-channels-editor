@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/library/daily_check.dart';
+import '../core/library/receiver_catalog.dart';
 import 'home_screen.dart';
 import 'library_screen.dart';
 import 'more_screen.dart';
@@ -24,13 +25,60 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     DailyCheck.openTab.addListener(_openFromNotification);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openFromNotification());
+    ReceiverCatalogNotice.pending.addListener(_receiverNotice);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openFromNotification();
+      _receiverNotice();
+    });
   }
 
   @override
   void dispose() {
     DailyCheck.openTab.removeListener(_openFromNotification);
+    ReceiverCatalogNotice.pending.removeListener(_receiverNotice);
     super.dispose();
+  }
+
+  /// New or replaced receiver files since the last visit (once a day).
+  Future<void> _receiverNotice() async {
+    final p = ReceiverCatalogNotice.pending.value;
+    if (p == null || !mounted) return;
+    ReceiverCatalogNotice.pending.value = null;
+    final (diff, data) = p;
+    final rows = diff.newest(data);
+    final show = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ملفات ريسيفرات جديدة'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(diff.summary(), style: const TextStyle(fontWeight: FontWeight.w700, height: 1.6)),
+              for (final (receiver, what) in rows) ...[
+                const SizedBox(height: 8),
+                Text(receiver, style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text(what, style: TextStyle(color: Theme.of(ctx).hintColor, fontSize: 12.5)),
+              ],
+              if (diff.newFiles > rows.length)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('و${diff.newFiles - rows.length} ملف تاني'),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بعدين')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اعرضها')),
+        ],
+      ),
+    );
+    if (show == true && mounted) {
+      await ReceiverCatalogSeen.commit(diff);
+      _go(2);
+    }
   }
 
   /// A tap on the "new ready files" notification opens their tab.

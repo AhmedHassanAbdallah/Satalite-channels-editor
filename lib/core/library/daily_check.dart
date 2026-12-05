@@ -63,8 +63,10 @@ class DailyCheck {
 
   /// Notification text for [fresh] (not empty).
   static (String, String) message(List<ReadyFile> fresh) {
-    if (fresh.length == 1) return ('ملف جاهز جديد', 'اتضاف «${fresh.single.title}». افتح التطبيق وحمّله.');
-    final names = fresh.take(3).map((f) => f.title).join('، ');
+    // A receiver catalog file is named with its receivers.
+    String name(ReadyFile f) => f.path.startsWith('receiver_files/') ? '${f.title} (${f.group})' : f.title;
+    if (fresh.length == 1) return ('ملف جاهز جديد', 'اتضاف «${name(fresh.single)}». افتح التطبيق وحمّله.');
+    final names = fresh.take(3).map(name).join('، ');
     return ('${fresh.length} ملفات جاهزة جديدة', '$names${fresh.length > 3 ? '…' : ''}');
   }
 
@@ -84,7 +86,7 @@ class DailyCheck {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     if (!(prefs.getBool(_kEnabled) ?? true)) return;
-    final files = await ReadyFilesCatalog().fetch();
+    final files = await ReadyFilesCatalog.fetchAll();
     final (fresh, keys) =
         decide(files, prefs.getStringList(ReadyFilesCatalog.seenKey), prefs.getStringList(_kNotified));
     await prefs.setStringList(_kNotified, keys);
