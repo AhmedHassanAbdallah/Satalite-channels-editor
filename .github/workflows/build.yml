@@ -87,17 +87,26 @@ jobs:
         run: echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with a throw-away debug key, so it cannot update an installed copy, and no Google Play bundle is built."
 
       # The build number grows with every run, so a newer APK can update an older one.
+      # Obfuscated Dart code (names replaced). The symbol files stay on the runner:
+      # an artifact of a public repository would hand the names back.
+      # CERT_CHECK=1: with the release key, the app refuses to run when re-signed by someone else.
       - name: Build release APK
         run: |
-          ARGS="--release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }}"
+          ARGS="--release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} --obfuscate --split-debug-info=build/symbols/apk"
+          if [ "$HAS_RELEASE_KEY" = "true" ]; then ARGS="$ARGS --dart-define=CERT_CHECK=1"; fi
           flutter build apk $ARGS || (echo "Retrying after a network error..." && sleep 60 && flutter build apk $ARGS)
           cp build/app/outputs/flutter-apk/app-release.apk arzoqi-sat.apk
 
       # Google Play: an app bundle with STORE=play (updates come from Play, not GitHub).
+      # PLAY_CERT_SHA256 (repository variable): SHA-256 of Google's app signing key, from
+      # Play Console -> Test and release -> App integrity. Without it the Play build checks
+      # only the package name.
       - name: Build Google Play bundle
         if: env.HAS_RELEASE_KEY == 'true'
+        env:
+          PLAY_CERT_SHA256: ${{ vars.PLAY_CERT_SHA256 }}
         run: |
-          ARGS="--release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=STORE=play"
+          ARGS="--release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=STORE=play --obfuscate --split-debug-info=build/symbols/aab --dart-define=CERT_CHECK=1 --dart-define=PLAY_CERT_SHA256=$PLAY_CERT_SHA256"
           flutter build appbundle $ARGS || (sleep 60 && flutter build appbundle $ARGS)
           cp build/app/outputs/bundle/release/app-release.aab arzoqi-sat-play.aab
 

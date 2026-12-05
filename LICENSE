@@ -1,0 +1,25 @@
+Arzoqi Sat (أرزقي سات)
+Copyright (c) 2026 Arzoqi Sat (github.com/AhmedHassanAbdallah). All rights reserved.
+
+This repository, the Arzoqi Sat application and its name, logo and artwork
+are proprietary. The source code is published for viewing only. No licence
+is granted to copy, modify, merge, publish, distribute, sublicense, sell,
+or build and distribute applications from any part of it, in source or
+compiled form, without prior written permission from the copyright holder.
+
+Not covered by this notice (each keeps its own terms):
+- assets/fonts/ (Tajawal, SIL Open Font License, see assets/fonts/OFL.txt);
+- the Dart and Flutter packages listed in pubspec.yaml;
+- channel list files in ready_files/ and receiver_files/, which belong to
+  their authors;
+- data from third-party services the app reads (KingOfSat, Wikidata,
+  tvheadend scan tables, channel logos).
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. Back up
+the original channel file of your receiver before loading an edited one.
+
+---
+
+أرزقي سات — كل الحقوق محفوظة © 2026.
+الكود منشور للاطلاع بس. ممنوع نسخه أو تعديله أو نشره أو بيعه أو عمل تطبيقات منه، كله أو جزء منه،
+من غير إذن مكتوب من صاحب الحقوق. ده كمان بيشمل اسم «أرزقي سات» واللوجو.

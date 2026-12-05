@@ -309,6 +309,11 @@ class _MoreScreenState extends State<MoreScreen> {
                 const SizedBox(height: 8),
                 const Text('أرزقي سات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                 Text('محرّر قنوات الرسيفرات والشاشات', style: TextStyle(color: hint)),
+                const SizedBox(height: 6),
+                Text(
+                  '© ${DateTime.now().year} أرزقي سات. كل الحقوق محفوظة.',
+                  style: TextStyle(color: hint, fontSize: 12.5),
+                ),
               ],
             ),
           ),

@@ -42,6 +42,17 @@
    https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest
 4. رقم النسخة (versionCode) هو رقم البناء، وبيزيد لوحده مع كل دمج.
 
+## 4.5 حماية نسخة جوجل بلاي (بعد أول رفع)
+التطبيق بيتأكد إنه متوقّع بمفتاحك، ولو حد عدّله ووقّعه بمفتاح تاني بيقفل. جوجل بلاي بيوقّع التطبيق بمفتاح جوجل نفسه، فلازم التطبيق يعرف المفتاح ده:
+1. في Play Console: **Test and release → App integrity → App signing**.
+2. انسخ **SHA-256 certificate fingerprint** اللي تحت **App signing key certificate**. خد بالك: ده مش اللي تحت Upload key.
+3. في الريبو افتح **Settings → Secrets and variables → Actions → تبويب Variables → New repository variable**:
+   - Name: `PLAY_CERT_SHA256`
+   - Value: البصمة اللي نسختها (مثلاً `AB:CD:...`).
+4. أي بناء بعد كده هيفحص المفتاح ده. من غيره، نسخة جوجل بلاي بتفحص اسم التطبيق بس.
+
+**مهم:** لو البصمة دي اتكتبت غلط، نسخة جوجل بلاي هتقفل عند الناس كلها. انسخها بالظبط، وجرّب في الاختبار الداخلي (Internal testing) الأول.
+
 ## 5. صفحة المتجر
 كل النصوص والصور في `store/play/listing.md` والفولدر `store/play/`.
 
