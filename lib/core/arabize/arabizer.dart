@@ -115,11 +115,13 @@ enum ArabizeSource {
 class ArabizeProposal {
   final Channel channel;
   final String oldName;
-  final String newName;
-  final String? satelliteName;
-  final ArabizeSource source;
 
-  const ArabizeProposal({
+  /// Changed when the user edits the name on the review screen.
+  String newName;
+  final String? satelliteName;
+  ArabizeSource source;
+
+  ArabizeProposal({
     required this.channel,
     required this.oldName,
     required this.newName,

@@ -9,6 +9,7 @@ import '../core/update/app_update.dart';
 import 'dish_screen.dart';
 import 'file_opener.dart';
 import 'guides_screen.dart';
+import 'learned_names_screen.dart';
 import 'master_list_screen.dart';
 import 'online_data_screen.dart';
 import 'theme.dart';
@@ -42,7 +43,7 @@ class _MoreScreenState extends State<MoreScreen> {
     });
   }
 
-  void _push(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  Future<void> _push(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
   Future<void> _checkUpdate() async {
     if (AppUpdate.fromPlayStore) {
@@ -83,22 +84,9 @@ class _MoreScreenState extends State<MoreScreen> {
     }
   }
 
-  Future<void> _clearLearned() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('الأسماء اللي اتعلمها التطبيق'),
-        content: Text('لما بتغيّر اسم قناة لاسم عربي بإيدك (من إنجليزي أو من اسم عربي تاني)، التطبيق بيعتمده '
-            'ويستخدمه الأول في التعريب التلقائي لأي ملف بعد كده، قبل القاموس. فيه دلوقتي $_learned اسم. تمسحهم؟'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('سيبهم')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('امسحهم')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await LearnedNames.instance.clear();
-    if (mounted) setState(() => _learned = 0);
+  Future<void> _openLearned() async {
+    await _push(const LearnedNamesScreen());
+    if (mounted) setState(() => _learned = LearnedNames.instance.count);
   }
 
   @override
@@ -263,16 +251,16 @@ class _MoreScreenState extends State<MoreScreen> {
           Card(
             child: ListTile(
               contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-              leading: const Icon(Icons.school_rounded, color: AppTheme.brand),
-              title: const Text('أسماء اتعلمها التطبيق', style: TextStyle(fontWeight: FontWeight.w800)),
+              leading: const Icon(Icons.menu_book_rounded, color: AppTheme.brand),
+              title: const Text('قاموسي الشخصي', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(
                 _learned == 0
-                    ? 'أي اسم عربي تكتبه بإيدك بيتعتمد ويسبق القاموس في التعريب'
+                    ? 'أي اسم عربي تكتبه بإيدك بيتحفظ هنا ويسبق القاموس في التعريب'
                     : '$_learned اسم بيتستخدموا الأول في التعريب التلقائي',
                 style: TextStyle(color: hint, fontSize: 12.5),
               ),
-              trailing: _learned == 0 ? null : const Icon(Icons.delete_outline_rounded),
-              onTap: _learned == 0 ? null : _clearLearned,
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: _openLearned,
             ),
           ),
           const SizedBox(height: 10),
