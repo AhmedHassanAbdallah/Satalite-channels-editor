@@ -139,7 +139,8 @@ void main() {
 
   testWidgets('the lock panel shows the device number and the code field', (tester) async {
     for (final s in [
-      const LicenseStatus(LicenseState.needCode, dev, LicenseConfig(enabled: true, contact: '01012345678')),
+      const LicenseStatus(LicenseState.needCode, dev,
+          LicenseConfig(enabled: true, contact: '+201015421255', contactName: 'م. أحمد حسن')),
       const LicenseStatus(LicenseState.trial, dev, LicenseConfig(enabled: true), trialDaysLeft: 3),
       const LicenseStatus(LicenseState.blocked, dev, LicenseConfig(enabled: true)),
     ]) {
@@ -147,6 +148,7 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: LicenseScreen()));
       expect(find.text(dev), findsOneWidget);
       expect(find.text('فعّل'), s.state == LicenseState.blocked ? findsNothing : findsOneWidget);
+      if (s.config.contact.isNotEmpty) expect(find.text('اطلب كود من م. أحمد حسن'), findsOneWidget);
     }
     expect(find.text('اطلب كود من المطوّر'), findsNothing);
   });

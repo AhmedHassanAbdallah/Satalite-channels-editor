@@ -30,6 +30,9 @@ class LicenseConfig {
   /// Where to buy a code: a wa.me / t.me link, a phone number or any URL.
   final String contact;
 
+  /// Who sells the codes, on the contact button ("م. أحمد حسن").
+  final String contactName;
+
   /// Device numbers that may not use the app.
   final Set<String> blocked;
 
@@ -48,6 +51,7 @@ class LicenseConfig {
     this.trialDays = 0,
     this.message = '',
     this.contact = '',
+    this.contactName = '',
     this.blocked = const {},
     this.free = const {},
     this.revoked = const {},
@@ -79,6 +83,7 @@ class LicenseConfig {
       trialDays: l['trial_days'] is num ? (l['trial_days'] as num).toInt().clamp(0, 3650) : 0,
       message: text(l['message']),
       contact: text(l['contact']),
+      contactName: text(l['contact_name']),
       blocked: _devices(l['blocked']),
       free: _devices(l['free']),
       revoked: revoked,
