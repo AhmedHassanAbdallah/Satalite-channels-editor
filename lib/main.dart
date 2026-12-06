@@ -6,6 +6,7 @@ import 'core/library/receiver_catalog.dart';
 import 'core/settings/app_settings.dart';
 import 'ui/app_shell.dart';
 import 'ui/integrity_gate.dart';
+import 'ui/license_screen.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -36,7 +37,7 @@ class ArzoqiSatApp extends StatelessWidget {
               theme: AppTheme.light(),
               darkTheme: AppTheme.dark(),
               themeMode: mode,
-              home: const IntegrityGate(child: AppShell()),
+              home: const IntegrityGate(child: LicenseGate(child: AppShell())),
             ));
   }
 }

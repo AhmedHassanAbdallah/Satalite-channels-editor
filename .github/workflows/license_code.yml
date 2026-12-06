@@ -1,0 +1,63 @@
+name: Activation Code
+
+# Makes an activation code for one device (Actions → Activation Code → Run
+# workflow). The code is shown on the run's summary page.
+# Needs the secret LICENSE_PRIVATE_KEY: the whole text of the owner's key file
+# (store/PUBLISHING.md, "أكواد التفعيل"). While this repository is public its
+# run pages are public too; a code works on its own device only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: 'رقم جهاز العميل (زي K3ZA-BZPW)'
+        required: true
+      plan:
+        description: 'المدة'
+        type: choice
+        default: 'M شهر'
+        options:
+          - 'D يوم'
+          - 'W أسبوع'
+          - 'M شهر'
+          - 'Q 3 شهور'
+          - 'H 6 شهور'
+          - 'Y سنة'
+          - 'L مدى الحياة'
+          - 'C عدد أيام'
+      days:
+        description: 'عدد الأيام (لـ «عدد أيام» بس)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the code
+        env:
+          LICENSE_PRIVATE_KEY: ${{ secrets.LICENSE_PRIVATE_KEY }}
+          DEVICE: ${{ inputs.device }}
+          PLAN: ${{ inputs.plan }}
+          DAYS: ${{ inputs.days }}
+        run: |
+          if [ -z "$LICENSE_PRIVATE_KEY" ]; then
+            echo "::error::LICENSE_PRIVATE_KEY is not set (store/PUBLISHING.md)."
+            exit 1
+          fi
+          pip install -q cryptography
+          code=$(python3 -I tool/license_code.py - "$DEVICE" "${PLAN:0:1}" "${DAYS:-0}" 2> info.txt) || { cat info.txt; exit 1; }
+          {
+            echo "### كود التفعيل"
+            echo
+            echo "$(cat info.txt)"
+            echo
+            echo '```'
+            echo "$code"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat info.txt

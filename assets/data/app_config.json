@@ -3,5 +3,16 @@
   "banner": {
     "text": "",
     "sub": ""
+  },
+  "license": {
+    "enabled": true,
+    "play": false,
+    "trial_days": 7,
+    "message": "",
+    "contact": "",
+    "blocked": [],
+    "free": [],
+    "revoked": [],
+    "revoke_all_before": ""
   }
 }
