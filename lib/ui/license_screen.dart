@@ -263,7 +263,8 @@ class _LicensePanelState extends State<LicensePanel> {
               OutlinedButton.icon(
                 onPressed: () => launchUrl(contact, mode: LaunchMode.externalApplication),
                 icon: const Icon(Icons.chat_rounded),
-                label: const Text('اطلب كود من المطوّر'),
+                label:
+                    Text(s.config.contactName.isEmpty ? 'اطلب كود من المطوّر' : 'اطلب كود من ${s.config.contactName}'),
               ),
             ],
             if (s.locked) ...[
