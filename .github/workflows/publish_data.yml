@@ -1,0 +1,69 @@
+name: Publish App Files
+
+# Copies the files the app downloads (ready_files/, receiver_files/, assets/data/
+# and the privacy policy) to the public repository AhmedHassanAbdallah/arzoqi-sat,
+# so this repository can stay private. The app reads them from
+# raw.githubusercontent.com/AhmedHassanAbdallah/arzoqi-sat/HEAD/.
+#
+# Needs the secret DATA_REPO_TOKEN: a fine-grained token with
+# "Contents: Read and write" on arzoqi-sat only (store/PUBLISHING.md).
+
+on:
+  push:
+    paths:
+      - 'ready_files/**'
+      - 'receiver_files/**'
+      - 'assets/data/**'
+      - 'store/privacy-policy.md'
+      - '.github/workflows/publish_data.yml'
+  # Commits made by the data workflows (with the Actions token) start no push run.
+  workflow_run:
+    workflows: ['Ready Files Index', 'Weekly Channel Logos Sync', 'Daily Nilesat Feed Sync']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-data
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    env:
+      DATA_REPO: ${{ vars.DATA_REPO || 'AhmedHassanAbdallah/arzoqi-sat' }}
+      TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+    steps:
+      - name: No token
+        if: env.TOKEN == ''
+        run: echo "::warning::DATA_REPO_TOKEN is not set, so the app's files were not copied to $DATA_REPO."
+
+      - uses: actions/checkout@v4
+        if: env.TOKEN != ''
+        with:
+          # workflow_run: the newest commit of the branch (with the data workflow's commit).
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Copy to the public repository
+        if: env.TOKEN != ''
+        run: |
+          git clone -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${DATA_REPO}.git" data
+          mkdir -p data/assets
+          rsync -a --delete ready_files/ data/ready_files/
+          rsync -a --delete receiver_files/ data/receiver_files/
+          rsync -a --delete assets/data/ data/assets/data/
+          cp store/privacy-policy.md data/privacy-policy.md
+          cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --staged --quiet; then
+            echo "Nothing changed."
+          else
+            git diff --staged --stat | tail -1
+            git commit -q -m "Update app files (${GITHUB_SHA::7})"
+            git push -q origin HEAD
+          fi

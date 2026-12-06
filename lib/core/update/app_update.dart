@@ -11,14 +11,13 @@ class AppUpdate {
   /// build made by hand.
   static const int currentBuild = int.fromEnvironment('BUILD_NUMBER');
 
-  static const String _latest =
-      'https://api.github.com/repos/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest';
+  static const String _latest = 'https://api.github.com/repos/AhmedHassanAbdallah/arzoqi-sat/releases/latest';
 
   /// Always the newest APK.
   static const String apkUrl =
-      'https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest/download/arzoqi-sat.apk';
+      'https://github.com/AhmedHassanAbdallah/arzoqi-sat/releases/latest/download/arzoqi-sat.apk';
 
-  static const String releasesUrl = 'https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases';
+  static const String releasesUrl = 'https://github.com/AhmedHassanAbdallah/arzoqi-sat/releases';
 
   /// The Google Play build (`--dart-define=STORE=play`): Play updates the
   /// app itself (its policy forbids updating from elsewhere), so the update
