@@ -33,8 +33,7 @@ class DataUpdateResult {
 /// the daily Nilesat feed. They live in assets/data/ of this repository; the app
 /// ships a copy and downloads newer ones from GitHub.
 class AppDataService {
-  static const String baseUrl =
-      'https://raw.githubusercontent.com/AhmedHassanAbdallah/Satalite-channels-editor/HEAD/assets/data/';
+  static const String baseUrl = 'https://raw.githubusercontent.com/AhmedHassanAbdallah/arzoqi-sat/HEAD/assets/data/';
 
   static const String namesFile = 'channel_names_ar.json';
   static const String filtersFile = 'channel_filters.json';

@@ -29,7 +29,7 @@
 
 ## التواصل
 لأي سؤال عن الخصوصية، اكتب لنا من صفحة المشروع:
-https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/issues
+https://github.com/AhmedHassanAbdallah/arzoqi-sat/issues
 
 ---
 
@@ -49,4 +49,4 @@ https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/issues
 
   All connections use HTTPS.
 - **Children.** The app is not directed at children.
-- **Contact.** https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/issues
+- **Contact.** https://github.com/AhmedHassanAbdallah/arzoqi-sat/issues

@@ -24,6 +24,21 @@
 
 لو الـ secrets مش موجودة، الـ build بيطلع تحذير، والـ APK بيتوقّع بمفتاح مؤقت ومش هيتثبّت فوق القديم.
 
+## 1.5 الريبو العام `arzoqi-sat` (اللي التطبيق بينزّل منه)
+الريبو ده (`Satalite-channels-editor`) ممكن يبقى خاص. التطبيق بينزّل الملفات الجاهزة وملفات الرسيفرات والقاموس والتحديثات من الريبو العام https://github.com/AhmedHassanAbdallah/arzoqi-sat ، وكل نسخة جديدة بتنزل على صفحة Releases بتاعته.
+
+- `.github/workflows/publish_data.yml` بينسخ `ready_files/` و `receiver_files/` و `assets/data/` وسياسة الخصوصية للريبو العام، مع كل تعديل فيهم.
+- `build.yml` بينزّل الـ APK والـ AAB هناك.
+- الاتنين محتاجين secret اسمه `DATA_REPO_TOKEN`:
+  1. افتح https://github.com/settings/personal-access-tokens/new
+  2. Token name: `arzoqi-sat-data`. Expiration: أطول مدة متاحة، واكتب في النوتة امتى هيخلص عشان تجدّده.
+  3. Repository access → **Only select repositories** → `arzoqi-sat`.
+  4. Permissions → Repository permissions → **Contents: Read and write**.
+  5. **Generate token**، وانسخه.
+  6. في الريبو ده: **Settings → Secrets and variables → Actions → New repository secret**. الاسم `DATA_REPO_TOKEN`، والقيمة هي التوكن.
+
+لو التوكن خلص أو اتمسح: الـ build بيطلع تحذير، والنسخة بتنزل في الريبو ده بدل العام، والتطبيق مش هيشوفها. لما تحصل، اعمل توكن جديد وحطه مكان القديم.
+
 ## 2. حساب مطوّر
 - اعمل حساب على https://play.google.com/console (رسوم مرة واحدة 25 دولار، وتأكيد هوية).
 - **الحسابات الشخصية الجديدة لازم تعمل اختبار مغلق** (Closed testing) فيه 12 مختبِر على الأقل، مشتركين لمدة 14 يوم متواصلين، قبل ما تقدر تنشر للكل.
@@ -39,7 +54,7 @@
 1. **Testing → Internal testing** (أو Closed testing) **→ Create new release**.
 2. وافق على **Play App Signing**: جوجل بتحتفظ بمفتاح التطبيق، وإنت بترفع بمفتاح الرفع بتاعك.
 3. ارفع `arzoqi-sat-play.aab` من آخر release:
-   https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest
+   https://github.com/AhmedHassanAbdallah/arzoqi-sat/releases/latest
 4. رقم النسخة (versionCode) هو رقم البناء، وبيزيد لوحده مع كل دمج.
 
 ## 4.5 حماية نسخة جوجل بلاي (بعد أول رفع)
@@ -57,7 +72,7 @@
 كل النصوص والصور في `store/play/listing.md` والفولدر `store/play/`.
 
 ## 6. App content (الإجابات)
-- **Privacy policy:** https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/blob/ccr-b6d1eee0-bkcegk/store/privacy-policy.md
+- **Privacy policy:** https://github.com/AhmedHassanAbdallah/arzoqi-sat/blob/main/privacy-policy.md
 - **Ads:** No, my app does not contain ads.
 - **App access:** All functionality is available without special access (مفيش تسجيل دخول).
 - **Content rating:**

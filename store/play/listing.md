@@ -10,7 +10,7 @@
 | أيقونة 512×512 | `store/play/icon-512.png` |
 | صورة العرض 1024×500 | `store/play/feature-graphic.png` |
 | صور الموبايل (1080×1920) | `store/play/screenshots/` (6 صور) |
-| سياسة الخصوصية | https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/blob/ccr-b6d1eee0-bkcegk/store/privacy-policy.md |
+| سياسة الخصوصية | https://github.com/AhmedHassanAbdallah/arzoqi-sat/blob/main/privacy-policy.md |
 
 ## الوصف المختصر (80 حرف بالكتير)
 ```

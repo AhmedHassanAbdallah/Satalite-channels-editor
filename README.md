@@ -6,9 +6,9 @@
 
 ## التحميل
 آخر نسخة على طول (افتح اللينك من الموبايل):
-**https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases/latest/download/arzoqi-sat.apk**
+**https://github.com/AhmedHassanAbdallah/arzoqi-sat/releases/latest/download/arzoqi-sat.apk**
 
-كل النسخ: [صفحة Releases](https://github.com/AhmedHassanAbdallah/Satalite-channels-editor/releases). كل تعديل بيتدمج في الفرع الرئيسي بيعمل نسخة جديدة لوحده.
+كل النسخ: [صفحة Releases](https://github.com/AhmedHassanAbdallah/arzoqi-sat/releases). كل تعديل بيتدمج في الفرع الرئيسي بيعمل نسخة جديدة لوحده.
 
 ## المميزات
 - **الواجهة:** أربع صفحات تحت: الرئيسية، ملفاتي، ملفات جاهزة، المزيد. وجوه الملف زرار «الأدوات» بيفتح كل الأدوات مقسّمة (الأسماء، الترتيب، القنوات والترددات)، وأي أداة تقدر ترجّع اللي عملته من الرسالة اللي بتظهر تحت. القنوات بتظهر بلوجو القناة لو معروف.
@@ -71,7 +71,7 @@
 **الملفات الجاهزة:** حط الملف باسمه الأصلي في `ready_files/<اسم المجموعة>/` (ولو كذا ملف بنفس الاسم، كل واحد في فولدر فرعي باسم النسخة) واعمل push، و `.github/workflows/ready_files_index.yml` بيعمل الفهرس `ready_files/index.json` لوحده (التفاصيل في `ready_files/README.md`).
 
 التطبيق بيحمّل الملفات دي من:
-`https://raw.githubusercontent.com/AhmedHassanAbdallah/Satalite-channels-editor/HEAD/assets/data/`
+`https://raw.githubusercontent.com/AhmedHassanAbdallah/arzoqi-sat/HEAD/assets/data/`
 ولو مفيش إنترنت بيستخدم النسخة اللي جوه التطبيق.
 
 **إضافة قناة للقاموس:** ضيف سطر في `channel_names_ar.json` فيه الأسماء الإنجليزي (`en`) والأسماء العربي من الأقصر للأطول (`ar`)، وزوّد رقم `version`.
