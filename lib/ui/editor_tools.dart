@@ -87,8 +87,8 @@ const List<(String, List<_ToolInfo>)> _sections = [
     [
       _ToolInfo(
           EditorTool.cleaner, Icons.cleaning_services_rounded, 'تنظيف القنوات', 'قنوات تجريبية ومخلّة', AppTheme.rose),
-      _ToolInfo(
-          EditorTool.merge, Icons.merge_rounded, 'دمج ملف تاني', 'ضيف القنوات الناقصة من غير تكرار', AppTheme.green),
+      _ToolInfo(EditorTool.merge, Icons.merge_rounded, 'دمج أو تحويل ملف تاني',
+          'من أي نوع: ضيف القنوات الناقصة، أو خلّي القايمة زيه', AppTheme.green),
       _ToolInfo(
           EditorTool.duplicates, Icons.copy_all_rounded, 'حذف المكرّر', 'نفس القناة على نفس التردد', AppTheme.purple),
       _ToolInfo(EditorTool.scrambled, Icons.lock_rounded, 'حذف المشفّر', 'القنوات اللي محتاجة كارت', AppTheme.brand),
@@ -217,19 +217,35 @@ class _HubTile extends StatelessWidget {
 
 /// Confirms a name style; for elongation also asks the target length.
 /// Returns the target length (0 for the other styles) or null.
-Future<int?> askNameStyle(
+/// The elongation the user picked: [target] letters, width units or
+/// ratio × 10, by [mode].
+typedef NameStyleChoice = ({int target, ElongateMode mode});
+
+Future<NameStyleChoice?> askNameStyle(
   BuildContext context,
   NameStyle style, {
   required int count,
   required int maxChars,
   required String sample,
 }) {
-  var target = (maxChars < 16 ? maxChars : 16).toDouble();
   final min = 8.0 > maxChars ? maxChars.toDouble() : 8.0;
+  var mode = ElongateMode.length;
+  // One value per mode: letters, width units, ratio × 10.
+  final values = {
+    ElongateMode.length: (maxChars < 16 ? maxChars : 16).toDouble(),
+    ElongateMode.width: 100.0,
+    ElongateMode.ratio: 15.0,
+  };
+  (double, double) range(ElongateMode m) => switch (m) {
+        ElongateMode.length => (min, maxChars.toDouble()),
+        ElongateMode.width => (40, 200),
+        ElongateMode.ratio => (11, 30),
+      };
   final (title, body) = switch (style) {
     NameStyle.elongate => (
         'مطّ الأسماء العربي',
-        'بنضيف كشيدة بين الحروف اللي بتتوصل (زي «الجـــزيرة») لحد ما الاسم يوصل للطول اللي تختاره.'
+        'بنضيف كشيدة بين الحروف اللي بتتوصل (زي «الجـــزيرة»): لحد طول واحد، أو لحد ما الأسماء تبان بنفس '
+            'العرض على شاشة الرسيفر، أو بنسبة من طول كل اسم.'
       ),
     NameStyle.removeElongation => (
         'شيل المطّ',
@@ -241,12 +257,12 @@ Future<int?> askNameStyle(
             'والأسماء الإنجليزي الكابيتال تبقى أول حرف كبير بس.'
       ),
   };
-  return showDialog<int>(
+  return showDialog<NameStyleChoice>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) {
         final preview = switch (style) {
-          NameStyle.elongate => NameStyler.elongate(sample, target.round(), max: maxChars),
+          NameStyle.elongate => elongateName(sample, mode, values[mode]!.round(), max: maxChars),
           NameStyle.removeElongation => NameStyler.removeElongation(sample),
           NameStyle.clean => NameStyler.clean(sample),
         };
@@ -274,13 +290,29 @@ Future<int?> askNameStyle(
               ),
               if (style == NameStyle.elongate) ...[
                 const SizedBox(height: 10),
-                Text('طول الاسم: ${target.round()} حرف'),
+                SegmentedButton<ElongateMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: ElongateMode.length, label: Text('طول واحد')),
+                    ButtonSegment(value: ElongateMode.width, label: Text('عرض واحد')),
+                    ButtonSegment(value: ElongateMode.ratio, label: Text('بنسبة')),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (v) => setLocal(() => mode = v.first),
+                ),
+                const SizedBox(height: 8),
+                Text(switch (mode) {
+                  ElongateMode.length => 'طول الاسم: ${values[mode]!.round()} حرف',
+                  ElongateMode.width => 'العرض على الشاشة: ${values[mode]!.round()} (الاسم ده: '
+                      '${NameStyler.displayWidth(preview)})',
+                  ElongateMode.ratio => 'كل اسم يطوّل ${(values[mode]! / 10).toStringAsFixed(1)} مرة',
+                }),
                 Slider(
-                  value: target,
-                  min: min,
-                  max: maxChars.toDouble(),
-                  divisions: (maxChars - min).round().clamp(1, 40),
-                  onChanged: (v) => setLocal(() => target = v),
+                  value: values[mode]!.clamp(range(mode).$1, range(mode).$2),
+                  min: range(mode).$1,
+                  max: range(mode).$2,
+                  divisions: (range(mode).$2 - range(mode).$1).round().clamp(1, 160),
+                  onChanged: (v) => setLocal(() => values[mode] = v),
                 ),
               ],
               const SizedBox(height: 6),
@@ -290,7 +322,8 @@ Future<int?> askNameStyle(
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, style == NameStyle.elongate ? target.round() : 0),
+              onPressed: () =>
+                  Navigator.pop(ctx, (target: style == NameStyle.elongate ? values[mode]!.round() : 0, mode: mode)),
               child: const Text('طبّق'),
             ),
           ],

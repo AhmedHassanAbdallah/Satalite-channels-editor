@@ -29,6 +29,36 @@ class MergeReport {
   int get skipped => missingSatellites.values.fold(0, (a, b) => a + b) + unknownTransponder;
 }
 
+/// What [ChannelMerger.importChannels] did.
+class ConvertReport {
+  /// New records made for channels the list did not have.
+  final int added;
+
+  /// Channels the list already had.
+  final int kept;
+
+  /// Channels dropped because the other file does not have them (replace).
+  final int removed;
+  final int newTransponders;
+  final Map<String, int> missingSatellites;
+  final int unknownTransponder;
+
+  /// Channels the format could not make (no channel of that kind to copy).
+  final int refused;
+
+  const ConvertReport({
+    required this.added,
+    required this.kept,
+    required this.removed,
+    required this.newTransponders,
+    required this.missingSatellites,
+    required this.unknownTransponder,
+    required this.refused,
+  });
+
+  int get skipped => missingSatellites.values.fold(0, (a, b) => a + b) + unknownTransponder + refused;
+}
+
 /// Adds the channels of [source] that [target] does not have yet, at the end
 /// of its TV and radio lists. [target]'s own records are not touched; copied
 /// channels keep every byte of their record except the transponder reference.
@@ -87,6 +117,136 @@ class ChannelMerger {
     );
   }
 
+  /// Copies the channels of [source], a file of any type, into [target] as
+  /// new records made by [plugin] from [target]'s own channels
+  /// ([ChannelCreatingFormat.createChannel]): SID, PIDs, stream types and
+  /// encryption come from the source ([ChannelDescribingFormat] when
+  /// [sourcePlugin] has one), missing transponders are added.
+  ///
+  /// [replace]: the list becomes the source's list (a conversion): channels
+  /// [target] already has are kept (renamed as in the source), the others
+  /// are dropped, and both lists follow the source's order. Otherwise only
+  /// new channels are added at the end.
+  static ConvertReport importChannels(
+    ChannelCreatingFormat plugin,
+    ReceiverDatabase target,
+    ReceiverDatabase source, {
+    Object? sourcePlugin,
+    bool replace = false,
+    int maxNameChars = 40,
+  }) {
+    final satMap = <int, int>{};
+    final freqs = <String, List<int>>{};
+    for (final t in target.transponders) {
+      (freqs['${t.satId}|${t.polarityLabel}'] ??= []).add(t.frequencyMhz);
+    }
+    for (final s in source.satellites) {
+      // Files of other types spell satellites differently: the same name,
+      // else the one that shares the most transponders (Nilesat and Eutelsat
+      // share 7°W), else the same position.
+      final t = _matchSatellite(target, s, byPosition: false) ??
+          _matchByTransponders(target, source, s, freqs) ??
+          _matchSatellite(target, s);
+      if (t != null) satMap[s.id] = t.id;
+    }
+    // The target's channels by kind, polarity and SID (by name when there is
+    // no SID); the frequency may differ by 2 MHz between files.
+    final existing = <String, List<(int, int, Channel)>>{};
+    String idKey(Channel c, Transponder? tp) => c.sid > 0 && tp != null
+        ? '${c.isRadio ? 'R' : 'T'}|${tp.polarityLabel}|${c.sid}'
+        : '${c.isRadio ? 'R' : 'T'}|n|${ListTools.nameKey(c.name)}';
+    for (final c in target.allChannels) {
+      final tp = target.findTransponder(c.tpId);
+      (existing[idKey(c, tp)] ??= []).add((tp?.satId ?? -1, tp?.frequencyMhz ?? -1, c));
+    }
+    final tpCache = <Transponder, Transponder>{};
+    final missing = <String, int>{};
+    final newTv = <Channel>[], newRadio = <Channel>[];
+    final used = <Channel>{};
+    var added = 0, kept = 0, newTps = 0, unknownTp = 0, refused = 0;
+    String cut(String n) => n.length > maxNameChars ? n.substring(0, maxNameChars).trimRight() : n;
+
+    for (final ch in source.allChannels) {
+      final stp = source.findTransponder(ch.tpId);
+      if (stp == null) {
+        unknownTp++;
+        continue;
+      }
+      final satId = stp.satId < 0 ? null : satMap[stp.satId];
+      // The channel in the target: on the matched satellite first.
+      final found = [
+        for (final (sat, freq, c) in existing[idKey(ch, stp)] ?? const <(int, int, Channel)>[])
+          if (ch.sid <= 0 || (freq - stp.frequencyMhz).abs() <= 2) (sat == satId ? 0 : 1, c),
+      ]..sort((a, b) => a.$1 - b.$1);
+      final have = found.isEmpty ? null : found.first.$2;
+      Channel? result;
+      Transponder? ttp;
+      if (have != null && !used.contains(have)) {
+        if (replace && ch.name.trim().isNotEmpty) have.name = cut(ch.name);
+        result = have;
+        kept++;
+      } else if (have != null) {
+        continue; // the source lists the channel twice
+      } else if (satId == null) {
+        final name = source.satelliteById(stp.satId)?.name.trim() ?? '?';
+        missing[name] = (missing[name] ?? 0) + 1;
+        continue;
+      } else {
+        ttp = tpCache[stp] ?? _matchTransponder(target, satId, stp);
+        if (ttp == null) {
+          ttp = plugin.addTransponder(target, satId, stp.frequencyMhz, stp.symbolRate, stp.polarity);
+          newTps++;
+        }
+        final described =
+            sourcePlugin is ChannelDescribingFormat ? sourcePlugin.describeChannel(source, ch) : basicChannelSpec(ch);
+        final spec = NewChannelSpec(
+          name: cut(ch.name),
+          isRadio: ch.isRadio,
+          sid: described.sid,
+          vpid: described.vpid,
+          video: described.video,
+          audio: described.audio,
+          pcrPid: described.pcrPid,
+          pmtPid: described.pmtPid,
+          teletextPid: described.teletextPid,
+          scrambled: described.scrambled,
+          tsid: described.tsid,
+          networkId: described.networkId,
+          provider: described.provider,
+        );
+        result = plugin.createChannel(target, spec, ttp);
+        if (result == null) {
+          refused++;
+          continue;
+        }
+        added++;
+        tpCache[stp] = ttp;
+        if (!replace) (result.isRadio ? target.radioChannels : target.tvChannels).add(result);
+      }
+      used.add(result);
+      if (replace) (result.isRadio ? newRadio : newTv).add(result);
+    }
+    var removed = 0;
+    if (replace && used.isNotEmpty) {
+      removed = target.removeChannels({...target.allChannels.where((c) => !used.contains(c))});
+      target.tvChannels
+        ..clear()
+        ..addAll(newTv);
+      target.radioChannels
+        ..clear()
+        ..addAll(newRadio);
+    }
+    return ConvertReport(
+      added: added,
+      kept: kept,
+      removed: removed,
+      newTransponders: newTps,
+      missingSatellites: missing,
+      unknownTransponder: unknownTp,
+      refused: refused,
+    );
+  }
+
   /// Same key as [ListTools.serviceKey] for a channel on (satellite,
   /// frequency, polarity) of the target list.
   static String _key(Channel ch, (int, int, String)? where) {
@@ -97,7 +257,7 @@ class ChannelMerger {
 
   /// The target satellite with the same name, or else at the same orbital
   /// position and band (Nilesat and Eutelsat share 7°W, so names come first).
-  static Satellite? _matchSatellite(ReceiverDatabase target, Satellite s) {
+  static Satellite? _matchSatellite(ReceiverDatabase target, Satellite s, {bool byPosition = true}) {
     final key = _satKey(s.name);
     if (key.isNotEmpty) {
       for (final t in target.satellites) {
@@ -105,13 +265,35 @@ class ChannelMerger {
       }
     }
     final pos = s.orbitalPosition;
-    if (pos != null) {
+    if (pos != null && byPosition) {
       for (final t in target.satellites) {
         final tp = t.orbitalPosition;
         if (tp != null && (tp - pos).abs() < 0.2 && _sameBand(t.name, s.name)) return t;
       }
     }
     return null;
+  }
+
+  /// The target satellite with most of [s]'s transponders (same polarity,
+  /// within 2 MHz): at least 3 of them and a third of [s]'s.
+  static Satellite? _matchByTransponders(
+      ReceiverDatabase target, ReceiverDatabase source, Satellite s, Map<String, List<int>> freqs) {
+    final mine = source.transponders.where((t) => t.satId == s.id).toList();
+    if (mine.isEmpty) return null;
+    Satellite? best;
+    var bestCount = 0;
+    for (final t in target.satellites) {
+      var n = 0;
+      for (final tp in mine) {
+        final list = freqs['${t.id}|${tp.polarityLabel}'];
+        if (list != null && list.any((f) => (f - tp.frequencyMhz).abs() <= 2)) n++;
+      }
+      if (n > bestCount) {
+        best = t;
+        bestCount = n;
+      }
+    }
+    return bestCount >= 3 && bestCount * 3 >= mine.length ? best : null;
   }
 
   static String _satKey(String name) => name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9؀-ۿ.]'), '');
