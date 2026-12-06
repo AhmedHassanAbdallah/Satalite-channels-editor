@@ -54,23 +54,50 @@ class AppConfig {
     }
   }
 
+  /// The saved config: the last one downloaded, else the one shipped.
+  static Future<Map<String, dynamic>> local() => _local();
+
+  static Future<({Map<String, dynamic> json, DateTime? serverTime})?>? _online;
+
+  /// The config online (downloaded once per run unless [again]) and the
+  /// server's clock from the reply; saved as the new local copy. Null when
+  /// offline.
+  static Future<({Map<String, dynamic> json, DateTime? serverTime})?> online({bool again = false}) {
+    if (again || _online == null) _online = _download();
+    return _online!;
+  }
+
+  static Future<({Map<String, dynamic> json, DateTime? serverTime})?> _download() async {
+    try {
+      final r = await http.get(Uri.parse('${AppDataService.baseUrl}$file')).timeout(const Duration(seconds: 10));
+      if (r.statusCode != 200) return null;
+      final text = utf8.decode(r.bodyBytes);
+      final json = jsonDecode(text) as Map<String, dynamic>;
+      final f = await _cache();
+      await f.parent.create(recursive: true);
+      await f.writeAsString(text, flush: true);
+      DateTime? time;
+      try {
+        final d = r.headers['date'];
+        if (d != null) time = HttpDate.parse(d);
+      } catch (_) {}
+      return (json: json, serverTime: time);
+    } catch (_) {
+      _online = null;
+      return null;
+    }
+  }
+
   /// The saved banner, then (when [refresh]) the one online; [onChange] is
   /// called with the online one when it differs.
   static Future<AppBanner?> banner({bool refresh = true, void Function(AppBanner?)? onChange}) async {
     final local = AppBanner.fromConfig(await _local());
     if (refresh) {
-      () async {
-        try {
-          final r = await http.get(Uri.parse('${AppDataService.baseUrl}$file')).timeout(const Duration(seconds: 10));
-          if (r.statusCode != 200) return;
-          final text = utf8.decode(r.bodyBytes);
-          final online = AppBanner.fromConfig(jsonDecode(text) as Map<String, dynamic>);
-          final f = await _cache();
-          await f.parent.create(recursive: true);
-          await f.writeAsString(text, flush: true);
-          if (online?.text != local?.text || online?.sub != local?.sub) onChange?.call(online);
-        } catch (_) {}
-      }();
+      online().then((r) {
+        if (r == null) return;
+        final b = AppBanner.fromConfig(r.json);
+        if (b?.text != local?.text || b?.sub != local?.sub) onChange?.call(b);
+      });
     }
     return local;
   }

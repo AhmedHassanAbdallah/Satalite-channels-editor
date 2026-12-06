@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/library/daily_check.dart';
+import '../core/license/license.dart';
 import '../core/settings/app_settings.dart';
 import '../core/tools/learned_names.dart';
 import '../core/update/app_update.dart';
@@ -10,6 +11,7 @@ import 'dish_screen.dart';
 import 'file_opener.dart';
 import 'guides_screen.dart';
 import 'learned_names_screen.dart';
+import 'license_screen.dart';
 import 'master_list_screen.dart';
 import 'online_data_screen.dart';
 import 'theme.dart';
@@ -84,6 +86,20 @@ class _MoreScreenState extends State<MoreScreen> {
     }
   }
 
+  static String _licenseLine(LicenseStatus? s) {
+    if (s == null) return 'رقم جهازك وكود التفعيل';
+    final now = DateTime.now().toUtc();
+    final c = s.code;
+    return switch (s.state) {
+      LicenseState.owner => 'إنت صاحب التطبيق • رقم جهازك ${s.device}',
+      LicenseState.trial => 'فترة تجريبية • باقي ${s.trialDaysLeft} يوم',
+      LicenseState.needCode || LicenseState.blocked => 'محتاج تفعيل',
+      _ when c != null =>
+        c.lifetime ? '${c.plan.title} • مدى الحياة' : '${c.plan.title} • ${licenseLeft(c.expires!, now)}',
+      _ => 'رقم جهازك ${s.device}',
+    };
+  }
+
   Future<void> _openLearned() async {
     await _push(const LearnedNamesScreen());
     if (mounted) setState(() => _learned = LearnedNames.instance.count);
@@ -133,6 +149,18 @@ class _MoreScreenState extends State<MoreScreen> {
             subtitle: 'اتجاه الطبق وزاوية الميل وميل الـ LNB، وتوجيه بالبوصلة',
             onTap: () => _push(const DishScreen()),
           ),
+          ValueListenableBuilder<LicenseStatus?>(
+            valueListenable: License.current,
+            builder: (context, s, _) => s?.state != LicenseState.owner
+                ? const SizedBox.shrink()
+                : _MoreTile(
+                    icon: Icons.key_rounded,
+                    color: AppTheme.amber,
+                    title: 'إصدار أكواد التفعيل',
+                    subtitle: 'اكتب رقم جهاز العميل واختار المدة: يوم، شهر، سنة…',
+                    onTap: () => _push(const LicenseIssuerScreen()),
+                  ),
+          ),
           const SectionTitle('مساعدة'),
           _MoreTile(
             icon: Icons.help_center_rounded,
@@ -149,6 +177,22 @@ class _MoreScreenState extends State<MoreScreen> {
             onTap: () => _push(const GuideScreen(guide: Guide.pullFile)),
           ),
           const SectionTitle('الإعدادات'),
+          ValueListenableBuilder<LicenseStatus?>(
+            valueListenable: License.current,
+            builder: (context, s, _) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+                  leading: const Icon(Icons.verified_user_rounded, color: AppTheme.brand),
+                  title: const Text('اشتراكي', style: TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text(_licenseLine(s), style: TextStyle(color: hint, fontSize: 12.5)),
+                  trailing: const Icon(Icons.chevron_left_rounded),
+                  onTap: () => _push(const LicenseScreen()),
+                ),
+              ),
+            ),
+          ),
           Card(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -310,9 +354,15 @@ class _MoreScreenState extends State<MoreScreen> {
                 const Text('أرزقي سات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                 Text('محرّر قنوات الرسيفرات والشاشات', style: TextStyle(color: hint)),
                 const SizedBox(height: 6),
-                Text(
-                  '© ${DateTime.now().year} أرزقي سات. كل الحقوق محفوظة.',
-                  style: TextStyle(color: hint, fontSize: 12.5),
+                GestureDetector(
+                  // The owner imports the key file that makes activation codes.
+                  onLongPress: () => License.current.value?.state == LicenseState.owner
+                      ? _push(const LicenseIssuerScreen())
+                      : importOwnerKey(context),
+                  child: Text(
+                    '© ${DateTime.now().year} أرزقي سات. كل الحقوق محفوظة.',
+                    style: TextStyle(color: hint, fontSize: 12.5),
+                  ),
                 ),
               ],
             ),
