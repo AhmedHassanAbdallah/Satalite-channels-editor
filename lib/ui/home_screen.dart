@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/data/app_config.dart';
 import '../core/library/file_library.dart';
 import '../plugins/registry.dart';
 import 'dish_screen.dart';
@@ -22,12 +23,18 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   List<LibraryEntry> _recent = const [];
+  AppBanner? _banner;
 
   @override
   void initState() {
     super.initState();
     libraryRevision.addListener(_load);
     _load();
+    AppConfig.banner(onChange: (b) {
+      if (mounted) setState(() => _banner = b);
+    }).then((b) {
+      if (mounted && _banner == null) setState(() => _banner = b);
+    });
   }
 
   @override
@@ -47,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        if (_banner != null) ...[_BannerCard(banner: _banner!), const SizedBox(height: 12)],
         _Hero(onOpen: () => pickAndOpen(context), onInspect: () => pickAndInspect(context)),
         const SizedBox(height: 14),
         Row(
@@ -330,6 +338,38 @@ class _FamilyCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The message set in app_config.json (see [AppConfig]).
+class _BannerCard extends StatelessWidget {
+  final AppBanner banner;
+
+  const _BannerCard({required this.banner});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.brand.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        children: [
+          Text(banner.text,
+              textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          if (banner.sub.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(banner.sub,
+                  textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+            ),
+        ],
       ),
     );
   }

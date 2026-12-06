@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -25,6 +26,7 @@ import '../core/tools/export_check.dart';
 import '../core/tools/learned_names.dart';
 import '../core/tools/list_tools.dart';
 import '../core/tools/monthly_update.dart';
+import '../plugins/enigma2/lamedb_reader.dart';
 import '../plugins/registry.dart';
 import 'arabize_screen.dart';
 import 'channel_avatar.dart';
@@ -414,16 +416,16 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         visible.map((c) => c.name).firstWhere((n) => n.contains(NameStyler.tatweel), orElse: () => 'الجـــزيرة'),
       NameStyle.clean => visible.first.name,
     };
-    final target = await askNameStyle(
+    final choice = await askNameStyle(
       context,
       style,
       count: visible.length,
       maxChars: _nameLimit,
       sample: sample,
     );
-    if (target == null || !mounted) return;
+    if (choice == null || !mounted) return;
     final changed = _withUndo(() {
-      final r = applyNameStyle(visible, style, target: target, maxChars: _nameLimit);
+      final r = applyNameStyle(visible, style, target: choice.target, mode: choice.mode, maxChars: _nameLimit);
       return r.changed == 0 ? null : 'اتغيّر ${r.changed} اسم ✨';
     });
     if (!changed) _snack('مفيش أسماء محتاجة تتغيّر.');
@@ -620,12 +622,15 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     } catch (_) {
       other = null;
     }
-    if (other == null) {
-      return _snack('الملف ده مش من نفس نوع الملف المفتوح (${_db.formatLabel}).');
-    }
     final source = other;
-    final blocker = plugin.mergeBlocker(_db, source);
-    if (blocker != null) return _snack(blocker);
+    final blocker = source == null ? 'other type' : plugin.mergeBlocker(_db, source);
+    if (blocker != null) {
+      // Another type, or the same type with other record sizes: new records
+      // made from this file's own channels.
+      if (plugin is ChannelCreatingFormat) return _importOther(plugin as ChannelCreatingFormat, name, bytes);
+      return _snack(source == null ? 'الملف ده مش من نفس نوع الملف المفتوح (${_db.formatLabel}).' : blocker);
+    }
+    if (source == null) return;
     MergeReport? report;
     final changed = _withUndo(() {
       report = ChannelMerger.merge(plugin, _db, source);
@@ -647,6 +652,77 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
           '${r.missingSatellites.isNotEmpty ? '• ${r.missingSatellites.values.fold(0, (a, b) => a + b)} قناة على أقمار مش موجودة في ملفك اتسابت: ${r.missingSatellites.keys.take(5).join('، ')}\n' : ''}'
           '\nالملف الأصلي ماتغيّرش، والقنوات المضافة اتنسخت بكل بياناتها. رتّبها بعدين من الأدوات، '
           'ولو مش عاجبك دوس «رجّع» في الرسالة اللي تحت.',
+          style: const TextStyle(height: 1.6),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+      ),
+    );
+  }
+
+  /// Channels of a file of another type (or of the same type with other
+  /// record sizes), copied as new records of this file: only the missing
+  /// ones, or the whole list in the other file's order (a conversion).
+  Future<void> _importOther(ChannelCreatingFormat plugin, String name, Uint8List bytes) async {
+    final ReceiverFormatPlugin? sourcePlugin = pluginForBytes(bytes);
+    ReceiverDatabase? source;
+    try {
+      source = sourcePlugin?.parse(bytes, fileName: name) ?? Enigma2Lamedb.parse(bytes, fileName: name);
+    } catch (_) {
+      source = null;
+    }
+    if (source == null) {
+      return _snack('الملف ده مش ملف قنوات التطبيق بيعرف يقراه.');
+    }
+    final Object describer = sourcePlugin ?? const Enigma2Lamedb();
+    final sourceLabel = sourcePlugin?.displayName ?? Enigma2Lamedb.label;
+    if (!mounted) return;
+    final src = source;
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.swap_horiz_rounded, size: 40, color: AppTheme.brand),
+        title: const Text('ملف من نوع تاني'),
+        content: Text(
+          '«$name» ملف $sourceLabel فيه ${src.tvChannels.length} قناة و${src.radioChannels.length} راديو.\n\n'
+          'القنوات بتتعمل في ملفك بنسخ قناة من قنواته هو، وبنكتب فيها التردد والـ SID والـ PIDs من الملف التاني. '
+          'لو الرسيفر مالقاش صوت أو صورة لقناة، اعمل بحث على التردد بتاعها.',
+          style: const TextStyle(height: 1.6),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          OutlinedButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ضيف الناقص بس')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حوّل القايمة كلها')),
+        ],
+      ),
+    );
+    if (replace == null || !mounted) return;
+    final limit = _nameLimit;
+    ConvertReport? report;
+    final changed = _withUndo(() {
+      final r = ChannelMerger.importChannels(plugin, _db, src,
+          sourcePlugin: describer, replace: replace, maxNameChars: limit);
+      report = r;
+      _rebuildGrouping();
+      if (r.added == 0 && r.removed == 0 && !(replace && r.kept > 0)) return null;
+      return replace ? 'القايمة بقت زي «$name»' : 'اتضاف ${r.added} قناة من «$name»';
+    });
+    if (!mounted || report == null) return;
+    final r = report!;
+    final lost = r.missingSatellites.values.fold(0, (a, b) => a + b);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(changed ? Icons.check_circle_rounded : Icons.info_rounded,
+            color: changed ? AppTheme.green : AppTheme.amber, size: 40),
+        title: Text(changed ? (replace ? 'اتحوّلت القايمة' : 'اتضافت القنوات') : 'مفيش حاجة اتغيّرت'),
+        content: Text(
+          '${r.added > 0 ? '• اتعمل ${r.added} قناة جديدة\n' : ''}'
+          '${r.kept > 0 ? '• ${r.kept} قناة كانت موجودة في ملفك${replace ? ' (خدت اسمها من الملف التاني)' : ' فاتسابت'}\n' : ''}'
+          '${r.removed > 0 ? '• اتشال ${r.removed} قناة مش موجودة في الملف التاني\n' : ''}'
+          '${r.newTransponders > 0 ? '• اتضاف ${r.newTransponders} تردد جديد\n' : ''}'
+          '${lost > 0 ? '• $lost قناة على أقمار مش في ملفك اتسابت: ${r.missingSatellites.keys.take(5).join('، ')}\n' : ''}'
+          '${r.refused > 0 ? '• ${r.refused} قناة ماتعملتش (ملفك مافيهوش قناة من نوعها ننسخ منها)\n' : ''}'
+          '\nلو مش عاجبك دوس «رجّع» في الرسالة اللي تحت.',
           style: const TextStyle(height: 1.6),
         ),
         actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],

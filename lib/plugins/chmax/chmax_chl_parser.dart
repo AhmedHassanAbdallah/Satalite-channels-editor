@@ -7,7 +7,8 @@ import '../../core/models/receiver_database.dart';
 final Expando<String> _rawText = Expando<String>('chl raw text');
 
 /// Supports Chmax (.chl) concatenated UTF-8 JSON channel lists.
-class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat, ChannelCreatingFormat {
+class ChmaxChlParser
+    implements ReceiverFormatPlugin, ChannelMergingFormat, ChannelCreatingFormat, ChannelDescribingFormat {
   @override
   String get formatId => 'chmax_chl_json';
 
@@ -26,8 +27,12 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat, Chan
   @override
   bool canParse(Uint8List bytes) {
     if (bytes.length < 20) return false;
-    final prefix = utf8.decode(bytes.sublist(0, 20), allowMalformed: true);
-    return prefix.startsWith('{"Type":"index"');
+    // The first object is the index. Receivers write "Type" first; lists
+    // saved by other editors can sort the keys ({"CHRadio":..,"Type":"index"}).
+    final head = utf8.decode(bytes.sublist(0, bytes.length < 256 ? bytes.length : 256), allowMalformed: true);
+    if (!head.startsWith('{"')) return false;
+    final end = head.indexOf('}');
+    return end > 0 && head.substring(0, end).contains('"Type":"index"');
   }
 
   @override
@@ -40,9 +45,15 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat, Chan
     final tvChannels = <Channel>[];
     final radioChannels = <Channel>[];
     final preservedMetaObjects = <Map<String, dynamic>>[];
+    // The order of the object groups (receivers: index, fav, sat, tp, ch;
+    // other editors put the favourites after the satellites).
+    final sections = <String>[];
+    // TV and radio objects in file order (some editors mix them).
+    final kinds = StringBuffer();
 
     for (final obj in objects) {
       final type = obj['Type'];
+      if (type is String && !sections.contains(type)) sections.add(type);
       if (type == 'index' || type == 'fav') {
         preservedMetaObjects.add(obj);
       } else if (type == 'sat') {
@@ -88,6 +99,7 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat, Chan
           scrambled: obj['CA'] is num ? obj['CA'] != 0 : null,
           hidden: obj['Hide'] is num ? obj['Hide'] != 0 : null,
         );
+        kinds.write(isRadio ? 'R' : 'T');
         if (isRadio) {
           radioChannels.add(ch);
         } else {
@@ -108,6 +120,8 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat, Chan
       rawTailSection: Uint8List(0),
       formatMeta: {
         'metaObjects': preservedMetaObjects,
+        'sections': sections,
+        'kinds': kinds.toString(),
         // Some files number channels with gaps or carry other counts in the
         // index object; an unchanged list keeps them as they are.
         'counts': [satellites.length, transponders.length, tvChannels.length, radioChannels.length],
@@ -133,29 +147,62 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat, Chan
     final counts = [db.satellites.length, db.transponders.length, db.tvChannels.length, db.radioChannels.length];
     final original = db.formatMeta['counts'];
     final countsChanged = original is! List<int> || !_sameInts(original, counts);
-    for (final obj in metaObjects) {
-      if (obj['Type'] == 'index') {
-        _write(buf, obj,
-            countsChanged ? {'Sat': counts[0], 'TP': counts[1], 'ChTV': counts[2], 'CHRadio': counts[3]} : const {});
-      } else {
-        _write(buf, obj, const {});
+    void writeMeta(String type) {
+      for (final obj in metaObjects) {
+        if (obj['Type'] != type) continue;
+        _write(
+            buf,
+            obj,
+            type == 'index' && countsChanged
+                ? {'Sat': counts[0], 'TP': counts[1], 'ChTV': counts[2], 'CHRadio': counts[3]}
+                : const {});
       }
     }
 
-    for (final s in db.satellites) {
-      _write(buf, s.extraJson ?? {}, {'Name': s.name});
+    void writeChannel(Channel ch, int? newIndex) {
+      final obj = ch.extraJson ?? {};
+      final hide =
+          ch.hidden == null || (obj['Hide'] is num && (obj['Hide'] != 0) == ch.hidden) ? null : (ch.hidden! ? 1 : 0);
+      _write(buf, obj, {if (newIndex != null) 'Index': newIndex, 'Name': ch.name, if (hide != null) 'Hide': hide});
     }
-    for (final t in db.transponders) {
-      _write(buf, t.extraJson ?? {}, const {});
+
+    void writeChannels() {
+      final keepTv = _sameOrder(db.tvChannels, db.formatMeta['tvOrder']);
+      final keepRadio = _sameOrder(db.radioChannels, db.formatMeta['radioOrder']);
+      final kinds = db.formatMeta['kinds'];
+      if (keepTv && keepRadio && kinds is String && kinds.length == db.tvChannels.length + db.radioChannels.length) {
+        // Unchanged lists: the objects in their file order.
+        var tv = 0, radio = 0;
+        for (final k in kinds.codeUnits) {
+          writeChannel(k == 0x52 ? db.radioChannels[radio++] : db.tvChannels[tv++], null);
+        }
+        return;
+      }
+      for (final (list, keep) in [(db.tvChannels, keepTv), (db.radioChannels, keepRadio)]) {
+        for (int i = 0; i < list.length; i++) {
+          writeChannel(list[i], keep ? null : i);
+        }
+      }
     }
-    for (final (list, order) in [(db.tvChannels, 'tvOrder'), (db.radioChannels, 'radioOrder')]) {
-      final keepIndex = _sameOrder(list, db.formatMeta[order]);
-      for (int i = 0; i < list.length; i++) {
-        final ch = list[i];
-        final obj = ch.extraJson ?? {};
-        final hide =
-            ch.hidden == null || (obj['Hide'] is num && (obj['Hide'] != 0) == ch.hidden) ? null : (ch.hidden! ? 1 : 0);
-        _write(buf, obj, {if (!keepIndex) 'Index': i, 'Name': ch.name, if (hide != null) 'Hide': hide});
+
+    final sections = <String>[...?(db.formatMeta['sections'] as List?)?.cast<String>()];
+    for (final type in const ['index', 'fav', 'sat', 'tp', 'ch']) {
+      if (!sections.contains(type)) sections.add(type);
+    }
+    for (final type in sections) {
+      switch (type) {
+        case 'index' || 'fav':
+          writeMeta(type);
+        case 'sat':
+          for (final s in db.satellites) {
+            _write(buf, s.extraJson ?? {}, {'Name': s.name});
+          }
+        case 'tp':
+          for (final t in db.transponders) {
+            _write(buf, t.extraJson ?? {}, const {});
+          }
+        case 'ch':
+          writeChannels();
       }
     }
 
@@ -191,6 +238,46 @@ class ChmaxChlParser implements ReceiverFormatPlugin, ChannelMergingFormat, Chan
       extraJson: obj,
       scrambled: ch.scrambled,
       hidden: ch.hidden,
+    );
+  }
+
+  /// The channel's audio tracks, video type, teletext PID and provider.
+  @override
+  NewChannelSpec describeChannel(ReceiverDatabase db, Channel ch) {
+    final o = ch.extraJson ?? const <String, dynamic>{};
+    final audio = <NewAudioTrack>[
+      for (final a in (o['Audio'] is List ? o['Audio'] as List : const []))
+        if (a is Map && a['PID'] is num && a['PID'] != 0 && a['PID'] != 8191)
+          NewAudioTrack(
+            (a['PID'] as num).toInt(),
+            codec: switch ('${a['Type']}'.toUpperCase()) {
+              'AAC' || 'HEAAC' => AudioCodec.aac,
+              'AC3P' || 'EAC3' => AudioCodec.eac3,
+              'AC3' => AudioCodec.ac3,
+              _ => a['DolbyAC3'] == 1 ? AudioCodec.ac3 : AudioCodec.mpeg,
+            },
+            language: a['Lang'] is String && a['Lang'] != 'Undef' ? a['Lang'] as String : null,
+          ),
+    ];
+    final base = basicChannelSpec(ch, audio: audio);
+    final ttx = o['TTXPID'];
+    return NewChannelSpec(
+      name: base.name,
+      isRadio: base.isRadio,
+      sid: base.sid,
+      vpid: base.vpid,
+      video: switch ('${o['VideoType']}'.toUpperCase()) {
+        'H264' => VideoCodec.h264,
+        'H265' || 'HEVC' => VideoCodec.hevc,
+        'MPEG-2' || 'MPEG2' => VideoCodec.mpeg2,
+        _ => null,
+      },
+      audio: audio,
+      pcrPid: base.pcrPid,
+      pmtPid: base.pmtPid,
+      teletextPid: ttx is num && ttx > 0 && ttx < 8191 ? ttx.toInt() : null,
+      scrambled: base.scrambled,
+      provider: o['Provider'] is String ? o['Provider'] as String : '',
     );
   }
 

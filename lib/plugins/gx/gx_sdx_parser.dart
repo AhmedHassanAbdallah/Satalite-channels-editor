@@ -21,7 +21,7 @@ import '../../core/models/receiver_database.dart';
 ///   on 8 real H8/H9/H10 lists with ~1100 such channels each).
 typedef _GxChannels = (List<Channel>, List<Channel>, int);
 
-class GxSdxParser implements ReceiverFormatPlugin {
+class GxSdxParser implements ReceiverFormatPlugin, ChannelDescribingFormat {
   static const int _headerSize = 64;
   static const int _satRecordSize = 28;
 
@@ -45,6 +45,15 @@ class GxSdxParser implements ReceiverFormatPlugin {
 
   @override
   bool get satelliteNameAllowsArabic => false;
+
+  /// The first audio PID is at the start of the tracks (checked against
+  /// KingOfSat); its stream type is not known, so it is taken as MPEG.
+  @override
+  NewChannelSpec describeChannel(ReceiverDatabase db, Channel ch) {
+    final t = ch.rawTracksPayload;
+    final a = ch.audioCount > 0 && t.length >= 2 ? (t[0] | t[1] << 8) & 0x1FFF : 0;
+    return basicChannelSpec(ch, audio: [if (a != 0 && a != 0x1FFF) NewAudioTrack(a)]);
+  }
 
   @override
   bool canParse(Uint8List bytes) {

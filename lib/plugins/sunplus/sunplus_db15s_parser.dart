@@ -80,7 +80,12 @@ class Db15Layout {
 /// are accepted first, and the content must confirm the layout (≥ 97 % of
 /// transponders and channels plausible).
 class SunplusDb15sParser
-    implements ReceiverFormatPlugin, FavoriteGroupsFormat, ChannelMergingFormat, ChannelCreatingFormat {
+    implements
+        ReceiverFormatPlugin,
+        FavoriteGroupsFormat,
+        ChannelMergingFormat,
+        ChannelCreatingFormat,
+        ChannelDescribingFormat {
   static const int _headerSize = 24;
   static const double _minScore = 0.97;
 
@@ -494,6 +499,48 @@ class SunplusDb15sParser
     40,
     41
   };
+
+  /// The channel's PIDs and stream types at the verified body offsets
+  /// (video +12/+16, audio +20/+24 and +28/+32, PCR +36, PMT +38, TSID +4,
+  /// network id +6); the top 3 bits of a PID field are not part of the PID.
+  @override
+  NewChannelSpec describeChannel(ReceiverDatabase db, Channel ch) {
+    final l = db.formatMeta['layout'];
+    final r = ch.rawRecord;
+    if (l is! Db15Layout || r.isEmpty) return basicChannelSpec(ch);
+    final b = recordLayout(ch, l).chBody;
+    if (r.length < b + 40) return basicChannelSpec(ch);
+    int pid(int off) => _u16(r, b + off) & 0x1FFF;
+    AudioCodec codec(int t) => switch (t) {
+          0x0F || 0x11 => AudioCodec.aac,
+          0x81 || 0x6A => AudioCodec.ac3,
+          0x87 || 0x7A => AudioCodec.eac3,
+          _ => AudioCodec.mpeg,
+        };
+    final audio = <NewAudioTrack>[
+      if (pid(20) != 0 && pid(20) != 0x1FFF) NewAudioTrack(pid(20), codec: codec(r[b + 24])),
+      if (r[b + 32] != 0 && pid(28) != 0 && pid(28) != 0x1FFF) NewAudioTrack(pid(28), codec: codec(r[b + 32])),
+    ];
+    final base = basicChannelSpec(ch, audio: audio);
+    return NewChannelSpec(
+      name: base.name,
+      isRadio: base.isRadio,
+      sid: base.sid,
+      vpid: base.vpid,
+      video: switch (r[b + 16]) {
+        0x1B => VideoCodec.h264,
+        0x24 => VideoCodec.hevc,
+        0x01 || 0x02 => VideoCodec.mpeg2,
+        _ => null,
+      },
+      audio: audio,
+      pcrPid: base.pcrPid,
+      pmtPid: base.pmtPid,
+      scrambled: base.scrambled,
+      tsid: _u16(r, b + 4),
+      networkId: _u16(r, b + 6),
+    );
+  }
 
   static int _videoType(VideoCodec? v) => switch (v) {
         VideoCodec.h264 => 0x1B,

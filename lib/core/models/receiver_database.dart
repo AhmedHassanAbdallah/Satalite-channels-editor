@@ -278,6 +278,28 @@ class NewChannelSpec {
   });
 }
 
+/// Formats whose records say more about a channel than [Channel] holds
+/// (audio PIDs, stream types, stream ids), used when a channel is copied
+/// into a file of another type.
+abstract class ChannelDescribingFormat {
+  NewChannelSpec describeChannel(ReceiverDatabase db, Channel ch);
+}
+
+/// What any file says about [ch]: SID, video/PCR/PMT PIDs, encryption.
+NewChannelSpec basicChannelSpec(Channel ch, {List<NewAudioTrack> audio = const []}) {
+  int? pid(int v) => v <= 0 || (v & 0x1FFF) == 0x1FFF ? null : v & 0x1FFF;
+  return NewChannelSpec(
+    name: ch.name,
+    isRadio: ch.isRadio,
+    sid: ch.sid,
+    vpid: ch.isRadio ? null : pid(ch.vpid),
+    pcrPid: pid(ch.pcrPid),
+    pmtPid: pid(ch.pmtPid),
+    scrambled: ch.scrambled ?? false,
+    audio: audio,
+  );
+}
+
 /// Formats that can take channels described field by field (from a site
 /// like KingOfSat). A new record is a copy of one of the file's own
 /// channels of the same kind, with only fields at verified places changed.

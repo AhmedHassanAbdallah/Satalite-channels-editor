@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../core/models/receiver_database.dart';
 import 'chmax/chmax_chl_parser.dart';
+import 'enigma2/lamedb_reader.dart';
 import 'gx/gx_sdx_parser.dart';
 import 'hisilicon/hisilicon_xml_parser.dart';
 import 'sqlite_bytes.dart';
@@ -112,6 +113,15 @@ FileReport inspectFile(Uint8List d) {
   }
   if (_startsWith(d, [0xAA, 0x55, 0xAA, 0x55])) {
     return const FileReport(false, 'نسخة فلاش كاملة', 'غالباً نسخة كاملة من الجهاز مش القنوات بس.');
+  }
+  if (Enigma2Lamedb.looksLike(d)) {
+    final db = Enigma2Lamedb.parse(d);
+    return FileReport(
+        false,
+        Enigma2Lamedb.label,
+        'ملف قنوات Enigma2${db == null ? '' : ' فيه ${db.tvChannels.length} قناة و${db.radioChannels.length} راديو'}. '
+        'التطبيق مش بيعدّله، لكن تقدر تنقل قنواته لملف رسيفرك: افتح ملف رسيفرك (صن بلص أو تشيماكس)، '
+        'ومن «الأدوات» اختار «دمج أو تحويل ملف تاني».');
   }
   if (_startsWith(d, 'DB_0'.codeUnits)) {
     return const FileReport(false, 'ستارنت (كاريوكي)', 'شكل معروف لكنه لسه مش مدعوم.');
