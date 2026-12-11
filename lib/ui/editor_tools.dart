@@ -73,7 +73,7 @@ const List<(String, List<_ToolInfo>)> _sections = [
           EditorTool.categories, Icons.category_rounded, 'حسب النوع', 'قرآن، أخبار، رياضة، أطفال…', AppTheme.amber),
       _ToolInfo(EditorTool.matchFile, Icons.compare_arrows_rounded, 'زي ملف تاني', 'خد ترتيب ملف من أي رسيفر',
           AppTheme.brand),
-      _ToolInfo(EditorTool.masterOrder, Icons.auto_fix_high_rounded, 'حسب قائمتي', 'القائمة الأساسية اللي جهزتها',
+      _ToolInfo(EditorTool.masterOrder, Icons.auto_fix_high_rounded, 'من قائمتي', 'استورد قنوات وأقمار قائمتك الأساسية',
           AppTheme.purple),
       _ToolInfo(EditorTool.satellites, Icons.satellite_alt_rounded, 'الأقمار', 'ترتيب وتسمية الأقمار', AppTheme.cyan),
       _ToolInfo(

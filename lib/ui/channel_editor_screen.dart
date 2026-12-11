@@ -12,7 +12,7 @@ import '../core/cleaner/channel_cleaner.dart';
 import '../core/codecs/arabic_codecs.dart';
 import '../core/data/app_data_service.dart';
 import '../core/engine/list_matcher.dart';
-import '../core/engine/master_list_engine.dart';
+import '../core/engine/master_list_import.dart';
 import '../core/library/file_library.dart';
 import '../core/merge/channel_merger.dart';
 import '../core/models/receiver_database.dart';
@@ -346,7 +346,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       case EditorTool.categories:
         return _sortByCategory();
       case EditorTool.masterOrder:
-        return _applySavedMasterList();
+        return _importMasterList();
       case EditorTool.matchFile:
         return _matchFile();
       case EditorTool.satellites:
@@ -860,24 +860,90 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     if (changed == true) setState(() => _dirty = true);
   }
 
-  Future<void> _applySavedMasterList() async {
+  /// Puts the master list into the open file: after removing the file's
+  /// other channels, or replacing the channels it shares with the list.
+  Future<void> _importMasterList() async {
     final master = await MasterListRepository.loadAll();
+    if (!mounted) return;
     if (master.isEmpty) {
       _snack('قائمتك الأساسية فاضية. افتح «قائمتي الأساسية» وجهّزها الأول.');
       return;
     }
-    if (!mounted) return;
-    _withUndo(() {
-      final report = MasterListEngine.applyMasterList(db: _db, masterList: master);
-      return 'رتّبنا ${report.matchedCount} قناة حسب قائمتك '
-          '(${report.missingFromReceiver.length} مش موجودة في الملف)';
+    final radio = master.where((e) => e.isRadio).length;
+    final sats = {
+      for (final e in master)
+        if ((e.satelliteName ?? '').isNotEmpty) e.satelliteName!
+    };
+    final bare = master.where((e) => e.satelliteName == null && e.satellitePosition == null).length;
+    final replaceAll = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.playlist_add_check_rounded, size: 40, color: AppTheme.brand),
+        title: const Text('استيراد قائمتي الأساسية'),
+        content: SingleChildScrollView(
+          child: Text(
+            'قائمتك فيها ${master.length - radio} قناة${radio > 0 ? ' و$radio راديو' : ''}'
+            '${sats.isNotEmpty ? ' على ${sats.length} قمر: ${sats.take(4).join('، ')}${sats.length > 4 ? '…' : ''}' : ''}.\n\n'
+            '• «امسح الأول»: الملف هيبقى فيه قنوات قائمتك بس وبترتيبها. القنوات اللي في الملف أصلاً بتفضل ببياناتها وتاخد اسمها من قائمتك، والباقي بيتمسح.\n\n'
+            '• «استبدل المتشابه»: قنوات قائمتك بتيجي الأول بترتيبها، وكل قناة في الملف ليها نفس البيانات (التردد والقطبية والـ SID) بتتبدل بيها، وباقي قنوات الملف بتفضل بعدها.\n\n'
+            'القنوات والترددات والأقمار الناقصة بتتضاف لو نوع الملف بيسمح.'
+            '${bare > 0 ? '\n\n$bare قناة في قائمتك مالهاش بيانات كاملة (اتضافت بإيدك أو قبل التحديث): دي بتتطابق مع الموجود بس.' : ''}',
+            style: const TextStyle(height: 1.6),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          OutlinedButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('استبدل المتشابه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('امسح الأول')),
+        ],
+      ),
+    );
+    if (replaceAll == null || !mounted) return;
+    final limit = _nameLimit;
+    ConvertReport? report;
+    final changed = _withUndo(() {
+      final r = MasterListImport.run(_plugin, _db, master, replaceAll: replaceAll, maxNameChars: limit);
+      report = r;
+      _rebuildGrouping();
+      if (r.added == 0 && r.kept == 0 && r.newTransponders == 0 && r.newSatellites == 0) return null;
+      return replaceAll ? 'الملف بقى زي قائمتك الأساسية' : 'قائمتك الأساسية اتحطت في أول الملف';
     });
+    if (!mounted || report == null) return;
+    final r = report!;
+    final missing = Map.of(r.missingSatellites);
+    final noData = missing.remove('?') ?? 0;
+    final lost = missing.values.fold(0, (a, b) => a + b);
+    final canCreate = _plugin is ChannelCreatingFormat;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(changed ? Icons.check_circle_rounded : Icons.info_rounded,
+            color: changed ? AppTheme.green : AppTheme.amber, size: 40),
+        title: Text(changed ? 'اتستوردت قائمتك' : 'مفيش حاجة اتغيّرت'),
+        content: SingleChildScrollView(
+          child: Text(
+            '${r.kept > 0 ? '• ${r.kept} قناة كانت في الملف واتبدلت بقناة قائمتك (الاسم والترتيب)\n' : ''}'
+            '${r.added > 0 ? '• اتعمل ${r.added} قناة جديدة\n' : ''}'
+            '${r.removed > 0 ? '• اتمسح ${r.removed} قناة مش في قائمتك\n' : ''}'
+            '${r.newSatellites > 0 ? '• اتضاف ${r.newSatellites} قمر جديد (راجع إعدادات الطبق والـ DiSEqC بتاعته في الرسيفر)\n' : ''}'
+            '${r.newTransponders > 0 ? '• اتضاف ${r.newTransponders} تردد جديد\n' : ''}'
+            '${lost > 0 ? '• $lost قناة على أقمار الملف ده مايقدرش ياخدها: ${missing.keys.take(5).join('، ')}\n' : ''}'
+            '${noData > 0 ? '• $noData قناة مش في الملف ومالهاش بيانات كاملة في قائمتك، فماتعملتش. اعتمد قائمتك من ملف تاني عشان تتحفظ ببياناتها\n' : ''}'
+            '${r.refused > 0 ? (canCreate ? '• ${r.refused} قناة ماتعملتش (الملف مافيهوش قناة من نوعها ننسخ منها)\n' : '• ${r.refused} قناة مش في الملف، ونوع الملف ده مايقبلش قنوات جديدة${r.newTransponders > 0 ? '. ترددها اتضاف، فاعمل بحث عليه في الرسيفر' : ''}\n') : ''}'
+            '\nلو مش عاجبك دوس «رجّع» في الرسالة اللي تحت.',
+            style: const TextStyle(height: 1.6),
+          ),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+      ),
+    );
   }
 
   Future<void> _openMasterList() async {
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => MasterListScreen(currentReceiverDb: _db),
+    final import = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => MasterListScreen(currentReceiverDb: _db, plugin: _plugin),
     ));
+    if (import == true && mounted) await _importMasterList();
   }
 
   Future<void> _openOnlineData() async {

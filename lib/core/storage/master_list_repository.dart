@@ -1,11 +1,19 @@
 import 'dart:convert';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import '../engine/master_list_import.dart';
 import '../models/receiver_database.dart';
 
 /// Persistent local SQLite storage for Ahmed's personal Master List (القائمة الأساسية).
 class MasterListRepository {
   static Database? _db;
+
+  static const List<String> _v2Columns = [
+    'is_radio INTEGER NOT NULL DEFAULT 0',
+    'sat_name TEXT',
+    'sat_pos REAL',
+    'details TEXT',
+  ];
 
   static Future<Database> _getDb() async {
     if (_db != null) return _db!;
@@ -13,7 +21,15 @@ class MasterListRepository {
     final path = '${dir.path}/master_list_v1.db';
     _db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
+      // v2: kind, satellite and PIDs, so the list can be put into a file.
+      onUpgrade: (db, from, to) async {
+        if (from < 2) {
+          for (final c in _v2Columns) {
+            await db.execute('ALTER TABLE master_channels ADD COLUMN $c');
+          }
+        }
+      },
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE master_channels (
@@ -24,7 +40,8 @@ class MasterListRepository {
             polarity TEXT NOT NULL,
             symbol_rate INTEGER NOT NULL,
             sid INTEGER,
-            category TEXT NOT NULL DEFAULT 'عام'
+            category TEXT NOT NULL DEFAULT 'عام',
+            ${_v2Columns.join(',\n            ')}
           )
         ''');
         await db.execute('''
@@ -42,16 +59,25 @@ class MasterListRepository {
     final db = await _getDb();
     final rows = await db.query('master_channels', orderBy: 'target_order ASC');
     return rows.map((r) {
+      final name = r['custom_name'] as String;
+      final radio = (r['is_radio'] as num?)?.toInt() == 1;
+      NewChannelSpec? details;
+      try {
+        final d = r['details'] as String?;
+        if (d != null) details = MasterListImport.detailsFromJson(jsonDecode(d), name: name, isRadio: radio);
+      } catch (_) {}
       return MasterListEntry(
         targetOrder: (r['target_order'] as num).toInt(),
         customName: r['custom_name'] as String,
         frequencyMhz: (r['frequency_mhz'] as num).toInt(),
-        polarity: (r['polarity'] as String) == 'V'
-            ? Polarity.vertical
-            : Polarity.horizontal,
+        polarity: (r['polarity'] as String) == 'V' ? Polarity.vertical : Polarity.horizontal,
         symbolRate: (r['symbol_rate'] as num).toInt(),
         sid: (r['sid'] as num?)?.toInt(),
         category: (r['category'] as String?) ?? 'عام',
+        isRadio: radio,
+        satelliteName: r['sat_name'] as String?,
+        satellitePosition: (r['sat_pos'] as num?)?.toDouble(),
+        details: details,
       );
     }).toList();
   }
@@ -72,30 +98,20 @@ class MasterListRepository {
           'symbol_rate': e.symbolRate,
           'sid': e.sid,
           'category': e.category,
+          'is_radio': e.isRadio ? 1 : 0,
+          'sat_name': e.satelliteName,
+          'sat_pos': e.satellitePosition,
+          'details': e.details == null ? null : jsonEncode(MasterListImport.detailsToJson(e.details!)),
         });
       }
       await batch.commit(noResult: true);
     });
   }
 
-  /// Builds a Master List directly from any already-sorted ReceiverDatabase!
-  static Future<int> importFromReceiverDatabase(ReceiverDatabase sourceDb) async {
-    final entries = <MasterListEntry>[];
-    for (int i = 0; i < sourceDb.tvChannels.length; i++) {
-      final ch = sourceDb.tvChannels[i];
-      final tp = sourceDb.findTransponder(ch.tpId);
-      if (tp == null) continue;
-      entries.add(
-        MasterListEntry(
-          targetOrder: i + 1,
-          customName: ch.name,
-          frequencyMhz: tp.frequencyMhz,
-          polarity: tp.polarity,
-          symbolRate: tp.symbolRate,
-          sid: ch.sid,
-        ),
-      );
-    }
+  /// The open file's channels (TV, then radio) become the Master List, with
+  /// each channel's satellite and PIDs ([plugin] describes its records).
+  static Future<int> importFromReceiverDatabase(ReceiverDatabase sourceDb, {Object? plugin}) async {
+    final entries = MasterListImport.entriesFrom(sourceDb, plugin: plugin);
     await saveAll(entries);
     return entries.length;
   }
@@ -111,6 +127,10 @@ class MasterListRepository {
               'sr': e.symbolRate,
               'sid': e.sid,
               'category': e.category,
+              if (e.isRadio) 'radio': true,
+              if (e.satelliteName != null) 'sat': e.satelliteName,
+              if (e.satellitePosition != null) 'pos': e.satellitePosition,
+              if (e.details != null) 'details': MasterListImport.detailsToJson(e.details!),
             })
         .toList();
     return const JsonEncoder.withIndent('  ').convert({

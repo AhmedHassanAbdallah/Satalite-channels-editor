@@ -111,6 +111,16 @@ class MasterListEntry {
   final int symbolRate;
   final int? sid;
   final String category;
+  final bool isRadio;
+
+  /// The satellite the channel was on, when the list was taken from a file
+  /// (entries typed by hand or saved by older versions have none).
+  final String? satelliteName;
+  final double? satellitePosition;
+
+  /// PIDs, stream types and encryption, so the channel can be made in a
+  /// file that lacks it; null for entries typed by hand.
+  final NewChannelSpec? details;
 
   const MasterListEntry({
     required this.targetOrder,
@@ -120,6 +130,10 @@ class MasterListEntry {
     required this.symbolRate,
     this.sid,
     this.category = 'عام',
+    this.isRadio = false,
+    this.satelliteName,
+    this.satellitePosition,
+    this.details,
   });
 }
 
@@ -276,6 +290,13 @@ class NewChannelSpec {
     this.networkId,
     this.provider = '',
   });
+}
+
+/// Formats that can append a satellite (cloned from one of the file's own,
+/// with the name and the orbital position written).
+abstract class SatelliteAddingFormat {
+  /// The new satellite, or null when this file cannot store its position.
+  Satellite? addSatellite(ReceiverDatabase db, String name, double position);
 }
 
 /// Formats whose records say more about a channel than [Channel] holds

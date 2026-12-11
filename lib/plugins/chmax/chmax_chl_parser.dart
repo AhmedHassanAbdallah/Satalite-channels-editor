@@ -8,7 +8,12 @@ final Expando<String> _rawText = Expando<String>('chl raw text');
 
 /// Supports Chmax (.chl) concatenated UTF-8 JSON channel lists.
 class ChmaxChlParser
-    implements ReceiverFormatPlugin, ChannelMergingFormat, ChannelCreatingFormat, ChannelDescribingFormat {
+    implements
+        ReceiverFormatPlugin,
+        ChannelMergingFormat,
+        ChannelCreatingFormat,
+        ChannelDescribingFormat,
+        SatelliteAddingFormat {
   @override
   String get formatId => 'chmax_chl_json';
 
@@ -386,6 +391,35 @@ class ChmaxChlParser
     );
     db.transponders.add(tp);
     return tp;
+  }
+
+  /// New "sat" object: a copy of the last one (Band and other fields kept)
+  /// with the next free Index, the name and Angle (0-3599 tenths, West as
+  /// 3600 - tenths).
+  @override
+  Satellite? addSatellite(ReceiverDatabase db, String name, double position) {
+    final tenths = (position.abs() * 10).round();
+    if (db.satellites.isEmpty || tenths == 0 || tenths > 1800) return null;
+    var maxIndex = -1;
+    for (final s in db.satellites) {
+      if (s.id > maxIndex) maxIndex = s.id;
+    }
+    final angle = position < 0 ? 3600 - tenths : tenths;
+    final obj = <String, dynamic>{
+      ...?db.satellites.last.extraJson,
+      'Index': maxIndex + 1,
+      'Name': name.trim(),
+      'Angle': angle,
+    };
+    final sat = Satellite(
+      id: maxIndex + 1,
+      name: name.trim(),
+      rawBytes: Uint8List(0),
+      extraJson: obj,
+      orbitalPosition: position < 0 ? -tenths / 10 : tenths / 10,
+    );
+    db.satellites.add(sat);
+    return sat;
   }
 
   /// Writes [obj] with [changes]: its original text when nothing changed,

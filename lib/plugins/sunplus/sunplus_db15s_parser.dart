@@ -85,7 +85,8 @@ class SunplusDb15sParser
         FavoriteGroupsFormat,
         ChannelMergingFormat,
         ChannelCreatingFormat,
-        ChannelDescribingFormat {
+        ChannelDescribingFormat,
+        SatelliteAddingFormat {
   static const int _headerSize = 24;
   static const double _minScore = 0.97;
 
@@ -422,6 +423,30 @@ class SunplusDb15sParser
     );
     db.transponders.add(tp);
     return tp;
+  }
+
+  /// New satellite: a copy of the last satellite whose position is known
+  /// (its LNB/DiSEqC bytes too, to be checked on the receiver), with the name
+  /// at +4 and the position at S-12 (tenths, West flag 0x10 in byte 0) — the
+  /// fields read for grouping. Only standard 36-byte records carry the
+  /// position, so other layouts get no satellite. Appended at the end, so
+  /// the transponders' satellite indexes stay valid.
+  @override
+  Satellite? addSatellite(ReceiverDatabase db, String name, double position) {
+    final l = db.formatMeta['layout'] as Db15Layout;
+    final tenths = (position.abs() * 10).round();
+    if (l.combo || l.satSz != 36 || tenths == 0 || tenths > 1800) return null;
+    final template = db.satellites.lastWhere((s) => s.orbitalPosition != null && s.rawBytes.length == 36,
+        orElse: () => Satellite(id: -1, name: '', rawBytes: Uint8List(0)));
+    if (template.id < 0) return null;
+    final rec = Uint8List.fromList(template.rawBytes);
+    ByteData.sublistView(rec).setUint16(rec.length - 12, tenths, Endian.little);
+    rec[0] = position < 0 ? rec[0] | 0x10 : rec[0] & ~0x10;
+    final sat =
+        Satellite(id: db.satellites.length, name: name.trim(), rawBytes: rec, orbitalPosition: _orbitalPosition(rec));
+    if (sat.name == _satName(rec)) return null; // same name as the template: not a new satellite
+    db.satellites.add(sat);
+    return sat;
   }
 
   /// Channels are copied whole, so both files need the same record sizes.

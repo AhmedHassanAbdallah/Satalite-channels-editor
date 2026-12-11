@@ -18,7 +18,8 @@ class MasterListEngine {
     required List<MasterListEntry> masterList,
     bool keepUnmatchedAtEnd = true,
   }) {
-    final sortedMaster = [...masterList]
+    // Orders the TV list only (radio entries are for MasterListImport).
+    final sortedMaster = [...masterList.where((e) => !e.isRadio)]
       ..sort((a, b) => a.targetOrder.compareTo(b.targetOrder));
 
     final remaining = [...db.tvChannels];

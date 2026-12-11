@@ -9,7 +9,13 @@ import 'widgets.dart';
 /// and pull daily frequency updates from the cloud feed.
 class MasterListScreen extends StatefulWidget {
   final ReceiverDatabase? currentReceiverDb;
-  const MasterListScreen({super.key, this.currentReceiverDb});
+
+  /// The open file's plugin, so the list keeps each channel's PIDs.
+  final Object? plugin;
+
+  /// Opened from the editor: pops `true` when the user asks to put the list
+  /// into the open file.
+  const MasterListScreen({super.key, this.currentReceiverDb, this.plugin});
 
   @override
   State<MasterListScreen> createState() => _MasterListScreenState();
@@ -37,7 +43,25 @@ class _MasterListScreenState extends State<MasterListScreen> {
   Future<void> _importFromCurrentFile() async {
     final db = widget.currentReceiverDb;
     if (db == null) return;
-    final count = await MasterListRepository.importFromReceiverDatabase(db);
+    if (_entries.isNotEmpty) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('تعتمد الملف المفتوح كقائمتك؟'),
+          content: const Text(
+            'قائمتك الحالية هتتمسح وتتبدل بقنوات الملف المفتوح.\n\n'
+            'لو عايز تحط قائمتك في الملف، استخدم «استوردها في الملف المفتوح» اللي تحت.',
+            style: TextStyle(height: 1.6),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لا')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اعتمده')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    final count = await MasterListRepository.importFromReceiverDatabase(db, plugin: widget.plugin);
     await _load();
     if (!mounted) return;
     showAppSnack(context, 'اتحفظت $count قناة من الملف المفتوح كقائمتك الأساسية ✅');
@@ -154,8 +178,8 @@ class _MasterListScreenState extends State<MasterListScreen> {
           ),
           if (widget.currentReceiverDb != null)
             IconButton(
-              tooltip: 'استيراد الملف المفتوح كقائمة أساسية',
-              icon: const Icon(Icons.download_for_offline),
+              tooltip: 'اعتمد الملف المفتوح كقائمتك',
+              icon: const Icon(Icons.save_as_rounded),
               onPressed: _importFromCurrentFile,
             ),
         ],
@@ -203,15 +227,19 @@ class _MasterListScreenState extends State<MasterListScreen> {
                         itemBuilder: (ctx, i) {
                           final e = _entries[i];
                           final pol = e.polarity == Polarity.vertical ? 'V' : 'H';
+                          final sat = e.satelliteName?.trim() ?? '';
                           return ListTile(
                             key: ValueKey('${e.frequencyMhz}_${e.sid}_$i'),
                             leading: CircleAvatar(
                               radius: 15,
                               child: Text('${i + 1}', style: const TextStyle(fontSize: 11)),
                             ),
-                            title: Text(e.customName),
+                            title: Text(e.isRadio ? '📻 ${e.customName}' : e.customName),
                             subtitle: Text(
-                              '${e.frequencyMhz} $pol ${e.symbolRate}${e.sid != null ? ' | SID ${e.sid}' : ''}',
+                              '${e.frequencyMhz} $pol ${e.symbolRate}${e.sid != null ? ' • SID ${e.sid}' : ''}'
+                              '${sat.isNotEmpty ? ' • $sat' : ''}',
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.right,
                               style: const TextStyle(fontSize: 12),
                             ),
                             trailing: IconButton(
@@ -226,6 +254,21 @@ class _MasterListScreenState extends State<MasterListScreen> {
                         },
                       ),
                     ),
+                    if (widget.currentReceiverDb != null)
+                      SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 88, 12),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: () => Navigator.pop(context, true),
+                              icon: const Icon(Icons.move_to_inbox_rounded),
+                              label: const Text('استوردها في الملف المفتوح'),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
       floatingActionButton: FloatingActionButton(

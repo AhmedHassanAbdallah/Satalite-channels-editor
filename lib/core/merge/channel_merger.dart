@@ -43,8 +43,13 @@ class ConvertReport {
   final Map<String, int> missingSatellites;
   final int unknownTransponder;
 
-  /// Channels the format could not make (no channel of that kind to copy).
+  /// Channels the format could not make (no channel of that kind to copy,
+  /// or a format that takes no new channels).
   final int refused;
+
+  /// Satellites added to the list ([ChannelMerger.importChannels] with
+  /// `addSatellites`).
+  final int newSatellites;
 
   const ConvertReport({
     required this.added,
@@ -54,6 +59,7 @@ class ConvertReport {
     required this.missingSatellites,
     required this.unknownTransponder,
     required this.refused,
+    this.newSatellites = 0,
   });
 
   int get skipped => missingSatellites.values.fold(0, (a, b) => a + b) + unknownTransponder + refused;
@@ -74,7 +80,6 @@ class ChannelMerger {
       final t = _matchSatellite(target, s);
       if (t != null) satMap[s.id] = t.id;
     }
-
     final seen = {for (final c in target.allChannels) ListTools.serviceKey(target, c)};
     final tpCache = <Transponder, Transponder>{};
     final missing = <String, int>{};
@@ -127,14 +132,27 @@ class ChannelMerger {
   /// [target] already has are kept (renamed as in the source), the others
   /// are dropped, and both lists follow the source's order. Otherwise only
   /// new channels are added at the end.
+  ///
+  /// [keepOthers] (with [replace]): the target's other channels are not
+  /// dropped but follow the source's channels, in their own order.
+  /// [addSatellites]: source satellites the target lacks are added when the
+  /// plugin can store them ([SatelliteAddingFormat], position known).
+  /// A [plugin] that cannot make channels ([ChannelCreatingFormat]) only
+  /// keeps, renames and orders the channels it has; new transponders are
+  /// still added when it can ([TransponderAddingFormat]), so a scan finds
+  /// the rest.
   static ConvertReport importChannels(
-    ChannelCreatingFormat plugin,
+    Object plugin,
     ReceiverDatabase target,
     ReceiverDatabase source, {
     Object? sourcePlugin,
     bool replace = false,
+    bool keepOthers = false,
+    bool addSatellites = false,
     int maxNameChars = 40,
   }) {
+    final creator = plugin is ChannelCreatingFormat ? plugin : null;
+    final tpAdder = plugin is TransponderAddingFormat ? plugin : null;
     final satMap = <int, int>{};
     final freqs = <String, List<int>>{};
     for (final t in target.transponders) {
@@ -149,6 +167,19 @@ class ChannelMerger {
           _matchSatellite(target, s);
       if (t != null) satMap[s.id] = t.id;
     }
+    var newSats = 0;
+    if (addSatellites && plugin is SatelliteAddingFormat) {
+      final usedSats = {for (final c in source.allChannels) source.findTransponder(c.tpId)?.satId};
+      for (final s in source.satellites) {
+        final pos = s.orbitalPosition;
+        if (satMap.containsKey(s.id) || pos == null || !usedSats.contains(s.id) || s.name.trim().isEmpty) continue;
+        final added = plugin.addSatellite(target, s.name, pos);
+        if (added == null) continue;
+        satMap[s.id] = added.id;
+        newSats++;
+      }
+    }
+
     // The target's channels by kind, polarity and SID (by name when there is
     // no SID); the frequency may differ by 2 MHz between files.
     final existing = <String, List<(int, int, Channel)>>{};
@@ -194,8 +225,17 @@ class ChannelMerger {
       } else {
         ttp = tpCache[stp] ?? _matchTransponder(target, satId, stp);
         if (ttp == null) {
-          ttp = plugin.addTransponder(target, satId, stp.frequencyMhz, stp.symbolRate, stp.polarity);
+          if (tpAdder == null) {
+            refused++;
+            continue;
+          }
+          ttp = tpAdder.addTransponder(target, satId, stp.frequencyMhz, stp.symbolRate, stp.polarity);
+          tpCache[stp] = ttp;
           newTps++;
+        }
+        if (creator == null) {
+          refused++;
+          continue;
         }
         final described =
             sourcePlugin is ChannelDescribingFormat ? sourcePlugin.describeChannel(source, ch) : basicChannelSpec(ch);
@@ -214,7 +254,7 @@ class ChannelMerger {
           networkId: described.networkId,
           provider: described.provider,
         );
-        result = plugin.createChannel(target, spec, ttp);
+        result = creator.createChannel(target, spec, ttp);
         if (result == null) {
           refused++;
           continue;
@@ -228,7 +268,12 @@ class ChannelMerger {
     }
     var removed = 0;
     if (replace && used.isNotEmpty) {
-      removed = target.removeChannels({...target.allChannels.where((c) => !used.contains(c))});
+      if (keepOthers) {
+        newTv.addAll(target.tvChannels.where((c) => !used.contains(c)));
+        newRadio.addAll(target.radioChannels.where((c) => !used.contains(c)));
+      } else {
+        removed = target.removeChannels({...target.allChannels.where((c) => !used.contains(c))});
+      }
       target.tvChannels
         ..clear()
         ..addAll(newTv);
@@ -244,6 +289,7 @@ class ChannelMerger {
       missingSatellites: missing,
       unknownTransponder: unknownTp,
       refused: refused,
+      newSatellites: newSats,
     );
   }
 
